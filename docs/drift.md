@@ -1,80 +1,158 @@
 # Configuration Drift Policy
 
-This document describes how configuration drift is detected and handled in this
-project, and what is adopted vs. deliberately skipped from the Cloud Resume
-Challenge's "Blueprint Drift" Solutions Architect mod.
+## Purpose
 
-## What is configuration drift, in this project's context?
+This document describes how configuration drift is detected and handled in
+this project, which checks and controls are implemented, and which common
+drift-detection measures were deliberately left out. Authentication and role
+scoping for the pipelines are documented in
+`github-actions-oidc-authentication.md`.
+
+## What is configuration drift?
 
 Drift is any gap between what `infrastructure/` (Terraform) declares and what
-actually exists in AWS - caused by a manual console change, a bypassed CI/CD
-run, or a forgotten out-of-band edit. Since Terraform is this project's single
-source of truth for every AWS resource, any such gap is unintended and should
-be caught early, not discovered the next time someone runs `terraform apply`
-and gets a surprising diff.
+exists in AWS, caused by a manual console change, a bypassed pipeline run, or
+a forgotten out-of-band edit. Terraform is the single source of truth for
+every AWS resource in this project, so any such gap is unintended and should
+be caught early rather than discovered during a later `terraform apply`.
+
+## Detection
+
+### Pull request check
+
+Workflow: `.github/workflows/terraform-plan-pr.yml`
+
+- Runs on every pull request that modifies `infrastructure/`.
+- Authenticates with the **plan-only IAM role**, which is read-only. Pull
+  request code is untrusted, so this workflow never receives credentials
+  that can modify resources.
+- Runs `terraform plan` and posts the result as a pull request comment,
+  including standard output, standard error, and the exit code.
+- Reports authentication and initialization failures on the pull request
+  as well, so a failure before the plan step is not silent.
+- Never applies anything.
+
+### Scheduled check
+
+Workflow: `.github/workflows/terraform-drift-check.yml`
+
+- Runs daily at 06:00 UTC and can be started manually from the Actions tab.
+- Uses the same read-only plan-only role and runs
+  `terraform plan -detailed-exitcode` against the current state of `main`.
+- Exit code 0 means no drift. Exit code 2 means the plan found differences:
+  the run fails and the full plan is written to the run summary. Any other
+  exit code means the plan itself failed, and the run also fails.
+- This check detects drift introduced by any route other than a pull request,
+  such as a console edit or a change made directly through the AWS CLI.
+
+## Controlled change paths
+
+### Infrastructure and Lambda code
+
+Workflow: `.github/workflows/backend-deploy.yml`
+
+1. **Plan.** A plan-only job computes the plan and writes it to the run
+   summary.
+2. **Approval.** The apply job declares the `prod` GitHub Environment, which
+   requires the reviewer's approval and allows deployment only from `main`.
+3. **Apply.** The apply job runs under the Terraform deploy role and applies
+   the saved plan, so what was reviewed is what is applied. Terraform refuses
+   a saved plan if the state has changed since it was created.
+4. **Verification.** Smoke tests call the live API after the apply.
+
+If the plan contains no changes, the apply and verification jobs are
+skipped and no approval is requested.
+
+### Site content
+
+Workflow: `.github/workflows/frontend-deploy.yml`
+
+Site files are not managed by Terraform. A push to `main` that changes
+`frontend/src/` publishes the files to S3 under a narrow role that can only
+upload objects and manage cache invalidations, clears the CloudFront cache,
+and verifies that the live site responds correctly. No approval is required.
 
 ## What happens when drift is detected?
 
-- **On a pull request that modifies `infrastructure/`:** a GitHub Actions
-  workflow runs `terraform plan` and posts the output as a comment on the PR.
-  Any planned change - expected or not - is visible to the reviewer before
-  merge. The workflow does not apply anything; it only reports.
-- **On a daily schedule, independent of any PR:** the same `terraform plan`
-  check runs against the current state of `main`. This catches drift
-  introduced by any means other than a PR - a manual console tweak, a change
-  made directly via the AWS CLI, or an expired/rotated credential side effect.
-  If this scheduled run shows a non-empty plan (any `~`, `+`, or `-` action)
-  when nothing was intentionally changed, that is drift, and it should be
-  investigated before the next real `apply` runs and potentially
-  reverts or masks it.
-- **`terraform apply` against prod only runs after manual approval** via a
-  GitHub Environment protection rule - a human must review and approve the
-  run, whether it was triggered by a merged PR or otherwise. There is no path
-  where `apply` runs against prod unattended.
+1. The scheduled run fails and the diff is visible in the run summary.
+2. The difference is investigated before any further `apply`, to determine
+   whether it is an unintended manual change or a configuration error.
+3. The resolution is either to revert the out-of-band change in AWS, or to
+   encode the intended change in Terraform through a pull request.
+
+Because the check compares `main` with the deployed state, a change that has
+been merged but not yet deployed also appears as a difference until the
+deploy workflow applies it.
 
 ## Who approves changes?
 
-Wael (project owner) reviews and approves every `apply` run via the GitHub
-Environment approval gate. There is currently no team or second reviewer -
-this is a personal project - but the approval step exists regardless, so the
-habit and the pipeline shape match how a real team would operate.
+The repository owner reviews every pull request plan and approves every
+production `apply` through the environment's required reviewer. There is
+currently a single maintainer, so self-review is permitted; the approval step
+exists regardless, so the pipeline matches how a team would operate.
 
-## What's allowed manually vs. what must go through CI?
+## What is allowed manually vs. what must go through CI?
 
-- **Nothing is made or changed manually in the AWS Console for resources
-  Terraform manages** (S3, CloudFront, DynamoDB, Lambda, API Gateway, IAM
-  roles/policies). Every change goes through a Terraform code change, reviewed
-  via PR, applied via the pipeline with manual approval.
-- **Read-only console use is always fine** - browsing resources to verify
-  state, reading logs in CloudWatch, checking metrics. The rule is about
-  *changing* things outside Terraform, not looking at them.
-- **The one-time exception, already closed:** the very first manual
-  `aws s3 sync` run (Chunk 1) and the Lambda console "Test" invocations
-  (Chunk 2) were manual actions taken deliberately to verify the pipeline
-  *before* CI/CD existed. Neither changed infrastructure - they invoked
-  already-deployed resources or synced content, which is exactly the kind of
-  action CI/CD now automates going forward.
+- **Terraform-managed resources are never changed in the AWS Console**
+  (S3, CloudFront, DynamoDB, Lambda, API Gateway, IAM roles and policies).
+  Every change is a Terraform code change, reviewed through a pull request.
+- **Lambda code is deployed only by applying the Terraform configuration.**
+  Deploying it any other way, for example by updating the function code
+  directly, would change the live code hash behind Terraform's back and
+  appear as drift on every following check.
+- **Site content is deployed only by the frontend pipeline.** Terraform does
+  not track these files, so the drift check cannot see manual uploads or edits
+  to them; the rule is what keeps the bucket consistent with the repository.
+- **Read-only console use is always permitted**: browsing resources,
+  reading CloudWatch logs, checking metrics.
+- **Exception: the pipeline's own IAM roles.** Changes to the roles and trust
+  policies that the pipeline itself assumes (`infrastructure/modules/cicd`),
+  including updating the pinned repository identity after a repository
+  rename, are applied manually from an administrator workstation, because the
+  pipeline cannot assume a role until its trust policy permits it. These
+  changes still go through a pull request when the pipeline is able to
+  produce a plan. The Terraform deploy role deliberately has no permission to
+  modify these roles, so a pipeline apply whose plan includes them fails by
+  design and indicates a change that belongs on this manual path.
+- Documentation changes do not require a pull request.
 
-## Adopted from the "Blueprint Drift" mod
+## Known source of false positives: non-reproducible Lambda packaging
 
-- `terraform plan` check in GitHub Actions, triggered on every PR touching
-  `infrastructure/`
-- Plan output posted as a PR comment
-- Daily scheduled `terraform plan` check, independent of PRs
-- GitHub Environment protection requiring manual approval before `apply`
-  against prod
-- This document
+Lambda code is packaged by Terraform (`archive_file`) and tracked through the
+package's hash (`source_code_hash`). If the same source files produce
+different zip archives on a developer machine and on the CI runner, the plan
+reports both Lambda functions as changed even though nothing changed.
 
-## Deliberately skipped, and why
+Controls in place:
 
-- **`cfn-drift-detection`** - CloudFormation-specific tooling; not applicable,
-  since this project uses Terraform exclusively.
-- **Slack / email notifications on drift** - adds an external service
-  dependency (webhook setup, secret management) disproportionate to a
-  personal project; a PR comment and the Actions run log already surface the
-  same information where it's already being checked.
-- **AWS Config + Steampipe dashboards** - AWS Config carries an ongoing
-  per-resource recording cost and real setup overhead, and is built for
-  auditing drift across large, multi-account environments. For a single
-  AWS account where Terraform is already the sole source of truth, it is
-  disproportionate. The book itself labels the Steampipe piece "Bonus."
+- `.gitattributes` forces LF line endings, so files are byte-identical on
+  Windows and Linux.
+- The `archive_file` data sources set a fixed `output_file_mode` and exclude
+  local build artifacts (`__pycache__`, `*.pyc`).
+
+A drift report limited to `source_code_hash` on the Lambda functions, with no
+change to the code, indicates a packaging difference rather than
+infrastructure drift. It can be confirmed by comparing the `archive_file`
+checksums in a local plan against those in the CI plan: they must be
+identical.
+
+## Implemented from the drift-prevention approach
+
+- `terraform plan` check on every pull request touching `infrastructure/`
+- Plan output posted as a pull request comment
+- Daily scheduled `terraform plan` check, independent of pull requests
+- Manual approval through a GitHub Environment before production `apply`
+- A written drift policy (this document) covering what happens when drift is detected, who approves changes, and what may be changed manually versus through CI
+
+## Deliberately not implemented
+
+- **CloudFormation drift detection**: not applicable, since the project uses
+  Terraform exclusively.
+- **Slack or email notifications**: would add an external service dependency
+  disproportionate to a single-account project. A failed workflow run, with
+  GitHub's own failure notification, and its summary surface the same
+  information.
+- **AWS Config and Steampipe dashboards**: AWS Config carries ongoing
+  per-resource recording cost and setup overhead, and is aimed at auditing
+  drift across large, multi-account environments. For one account where
+  Terraform is the sole source of truth, it is disproportionate.
