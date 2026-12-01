@@ -3,98 +3,214 @@
 ## Purpose
 
 This document describes how GitHub Actions workflows authenticate to AWS
-without storing any long-lived credentials, and defines the core GitHub
-Actions concepts used throughout the CI/CD pipeline for this project.
+without storing any long-lived credentials, how the trust relationship is
+scoped, which IAM role each workflow uses, and which GitHub Actions concepts
+the CI/CD pipeline relies on.
 
 ## Background: the problem with static credentials
 
-A conventional approach to granting a CI pipeline access to a cloud account
-is to generate a long-lived access key and secret, and store them as a CI
-secret. This approach has a structural weakness: the credential is valid
-indefinitely (until manually rotated) and reusable from anywhere. If it is
-ever exposed - through a misconfigured log, a compromised dependency, or a
-workflow misconfiguration - it remains a usable, standing credential until
-someone notices and revokes it.
+A conventional way to grant a CI pipeline access to a cloud account is to
+generate a long-lived access key and store it as a CI secret. The credential
+is valid indefinitely (until rotated) and reusable from anywhere. If it is
+exposed through a misconfigured log, a compromised dependency, or a
+workflow mistake, it remains a usable credential until someone notices and
+revokes it.
 
-OpenID Connect (OIDC) federation removes this class of risk by removing the
-stored credential entirely. No access key exists in the repository, in
-GitHub's secret store, or on disk at any point. Each workflow run instead
-authenticates using a token that is generated fresh for that run and expires
-shortly afterward.
+OpenID Connect (OIDC) federation removes this risk by removing the stored
+credential. No access key exists in the repository, in GitHub's secret
+store, or on disk. Each workflow run authenticates with a token generated
+for that run, which expires shortly afterward.
 
 ## The trust relationship
 
-Three parties participate in this exchange: GitHub's OIDC identity provider,
-the AWS account, and the individual workflow run.
+Three parties take part: GitHub's OIDC identity provider, the AWS account,
+and the individual workflow run.
 
-**One-time configuration, established in advance:**
+**Configured once, in advance:**
 
-1. AWS is configured to trust GitHub's OIDC provider as a valid identity
-   source (an OIDC identity provider resource in IAM).
-2. An IAM role is created with a trust policy scoped to a specific
-   repository and branch. The trust policy does not grant access to GitHub
-   Actions in general - it grants access only to tokens whose claims match
-   an exact repository and branch (for example,
-   `repo:<org>/<repo>:ref:refs/heads/main`).
+1. AWS trusts GitHub's OIDC provider as an identity source (an IAM OIDC
+   identity provider).
+2. IAM roles are created with trust policies that accept only tokens whose
+   claims match an exact repository and event. A trust policy does not
+   grant access to GitHub Actions in general.
 
 **On every workflow run:**
 
-1. GitHub generates a signed identity token (a JSON Web Token) containing
-   claims that identify the originating repository, branch, and workflow.
-2. The workflow presents this token to AWS Security Token Service via
+1. GitHub generates a signed token (a JSON Web Token) whose claims identify
+   the repository, the triggering event, and the ref.
+2. The workflow presents the token to AWS Security Token Service through
    `AssumeRoleWithWebIdentity`.
-3. AWS verifies the token's signature against GitHub's public keys, and
-   checks that its claims satisfy the trust policy's conditions.
-4. If both checks pass, AWS issues temporary credentials scoped to the
-   permissions attached to that IAM role. These credentials are valid only
-   for the duration of the run and are discarded afterward.
+3. AWS verifies the signature and checks that the claims satisfy the role's
+   trust policy conditions.
+4. If both checks pass, AWS issues temporary credentials limited to the
+   permissions of that role. They are valid only for the duration of the
+   run.
 
-The permissions available during a workflow run are bounded entirely by the
-IAM role's own policy, following the same least-privilege principle applied
-elsewhere in this project's IAM design: a role should grant only the
-permissions its specific task requires, and nothing more.
+All roles, trust policies, and permissions are defined in Terraform
+(`infrastructure/modules/cicd`).
 
-## GitHub Actions concepts used in this pipeline
+## The subject claim
+
+The trust policy's key condition is on the `sub` (subject) claim. Two facts
+about it matter.
+
+**The subject depends on how the job was triggered.**
+
+| Trigger | Subject form (after the repository identity) |
+|---|---|
+| Push to a branch | `:ref:refs/heads/<branch>` |
+| Pull request | `:pull_request` |
+| Scheduled run | `:ref:refs/heads/<default branch>` |
+| Job that declares a GitHub Environment | `:environment:<environment name>` (replaces the branch form for that job) |
+
+A single trust condition therefore cannot cover every trigger, which is one
+reason the pipeline uses separate roles. The environment form also allows a
+role to be reachable only by jobs that pass an environment's protection
+rules.
+
+**The repository identity can include immutable IDs.** Repositories on
+GitHub's immutable subject claim format embed the numeric owner ID and
+repository ID after the names, joined with `@`:
+
+```
+repo:<owner>@<owner-id>/<repo>@<repo-id>:<event-specific suffix>
+```
+
+The IDs prevent a name-recycling attack: if an owner or repository name is
+released and re-registered by someone else, a trust policy that pins only
+the name could be satisfied by the new owner's tokens. A policy pinned to
+the IDs cannot.
+
+Trust policies in this project therefore pin the exact ID-based subject with
+`StringEquals`, with no wildcards and no name-only fallback. The exact subject
+a repository sends can be confirmed by decoding the claims of a token inside a
+workflow run (printing the decoded claims, never the token itself). The
+numeric IDs can be confirmed with the GitHub API
+(`GET /repos/<owner>/<repo>`).
+
+The pinned identity is a fixed, reviewed value in version-controlled
+configuration. It is not derived from the running workflow's own context,
+which would defeat the purpose of pinning.
+
+## Three roles with different privileges
+
+| Role | Trusted subject | Permissions | Used by |
+|---|---|---|---|
+| Plan-only | Pull request events; default-branch events | AWS-managed `ReadOnlyAccess`, plus a narrow write on the Terraform state lock object | Pull request plan check; scheduled drift check; the plan job of the backend deploy |
+| Terraform deploy | Jobs that declare the `prod` environment | Service-scoped permissions on this project's resources (the site bucket, the CloudFront distribution and its origin access control, the DynamoDB table, the Lambda functions, the API, and the two Lambda execution roles), plus Terraform state access | The apply job of the backend deploy, after approval |
+| Frontend deploy | Pushes to the default branch | List, upload, and delete objects in the site bucket; create and read CloudFront invalidations; read the distribution | The frontend deploy |
+
+Each role's reach matches what its workflow needs:
+
+- **Pull request code is untrusted.** `terraform init` and `plan` can execute
+  code from the change under review, so any role available to pull request
+  events must be unable to modify anything. The plan-only role can read
+  broadly but cannot create, change, or delete any project resource.
+- **Infrastructure changes are gated.** The Terraform deploy role can change
+  the stack, so it is trusted only for jobs that declare the `prod`
+  environment. The environment's required reviewer must approve before such
+  a job starts, which makes the approval gate a condition of AWS access and
+  not only a convention in the workflow file.
+- **Site content deploys automatically.** Publishing site files is
+  low-impact and should not wait for approval, so it uses a separate role
+  that can only publish objects and manage cache invalidations. It holds no
+  infrastructure permissions, so an automatic deploy cannot alter the stack.
+
+The roles that the pipeline itself assumes are not manageable by the
+pipeline. Changes to them are applied from an administrator workstation
+(see `drift.md`).
+
+## Workflows and the roles they use
+
+| Workflow | Trigger | Role | Changes AWS |
+|---|---|---|---|
+| `terraform-plan-pr.yml` | Pull request touching `infrastructure/` | Plan-only | No |
+| `terraform-drift-check.yml` | Daily schedule; manual | Plan-only | No |
+| `backend-deploy.yml` | Push to `main` touching `backend/` or `infrastructure/` | Plan job: plan-only. Apply job: Terraform deploy, after approval | Yes: infrastructure and Lambda code |
+| `frontend-deploy.yml` | Push to `main` touching `frontend/src/` | Frontend deploy | Yes: site files and cache |
+
+## Authenticating Terraform in CI vs. locally
+
+The Terraform backend configuration contains no AWS profile. Locally, the
+profile is supplied at initialization (`terraform init
+-backend-config="profile=<profile>"`). In CI, the OIDC step places temporary
+credentials in the environment, and Terraform picks them up through the
+standard credential chain. The provider's `profile` variable defaults to
+`null` so it resolves to nothing in CI.
+
+## GitHub Actions concepts used in the pipeline
 
 **Workflow file**
-A YAML file located under `.github/workflows/`. Each file defines one
-independent pipeline.
+A YAML file under `.github/workflows/`. Each file defines one independent
+pipeline.
 
 **Trigger (`on:`)**
-Defines what causes a workflow to execute - for example, a push to a given
-branch. Triggers can be restricted with `paths:` filters so that a workflow
-only runs when files under a specific directory have changed, allowing a
-single repository to maintain effectively independent pipelines for
-different areas of the codebase.
+Defines what starts a workflow: a push, a pull request, a schedule
+(`cron`, evaluated in UTC), or a manual dispatch. `paths:` filters restrict
+a workflow to changes under specific directories, letting one repository run
+effectively independent pipelines per area. Scheduled and manually dispatched
+runs always use the workflow file on the default branch.
 
 **`permissions: id-token: write`**
-Required for any job that authenticates via OIDC. By default, a job has no
-permission to request an OIDC token; this must be explicitly declared, or
-the authentication exchange described above cannot occur.
+Required for any job that authenticates through OIDC. Without it, the job
+cannot request a token and the exchange cannot occur. Permissions are
+declared per job where possible, so jobs that do not authenticate receive
+none.
 
-**Job, steps, and `runs-on`**
-A job is an ordered sequence of steps executed on a freshly provisioned
-virtual machine (`runs-on: ubuntu-latest`). Every job begins with a clean,
-stateless environment - nothing persists from one run to the next.
+**Job, steps, `runs-on`**
+A job is an ordered sequence of steps on a freshly provisioned virtual
+machine. Every job starts from a clean state; nothing persists between runs.
+Because of that, Terraform state must live in a shared remote backend, and
+anything one job produces for another must be passed explicitly.
 
-**`actions/checkout`**
-The standard first step in most jobs. Without it, the runner has no access
-to the repository's files.
+**Artifacts**
+Files passed between jobs. The backend deploy saves the Terraform plan and
+the Lambda packages built during planning as an artifact, so the apply job
+applies exactly the plan that was reviewed.
+
+**`concurrency`**
+A group name that serializes runs. Deploy workflows queue instead of running
+in parallel, so two deployments cannot overlap.
 
 **`aws-actions/configure-aws-credentials`**
-The AWS-maintained action that performs the OIDC token exchange described
-above, given the target IAM role's ARN. Every subsequent step in the job can
-then call AWS using the resulting temporary credentials.
+Performs the token exchange given a role ARN. Later steps in the job call
+AWS with the resulting temporary credentials.
 
-**GitHub Environments and required reviewers**
-A named environment (for example, `prod`) configured with a protection rule
-requiring manual approval before a job referencing that environment may
-proceed. This provides a built-in human-approval gate ahead of any action
-that affects production infrastructure, without requiring any external
-approval tooling.
+**`TF_INPUT: "0"`**
+Prevents Terraform from prompting for missing input. A missing variable
+fails immediately with a clear error instead of hanging the run.
+
+**Handling untrusted output**
+Command output that originates from pull request content (such as plan
+output) is never interpolated into script source. It is passed to a
+purpose-built action as a plain string or read from a file, so its contents
+cannot execute as code.
+
+**GitHub Environments**
+A named environment (`prod`) with protection rules: a required reviewer,
+and deployment restricted to the `main` branch. A job that declares the
+environment pauses until the reviewer approves, and receives the
+environment-based subject that only the Terraform deploy role trusts.
+
+## Operational notes
+
+- **The repository is public.** Workflow logs are readable by anyone. The
+  pipeline never prints credentials or raw tokens, and GitHub masks secret
+  values as `***`. Any diagnostic step that decodes token claims prints
+  identifiers only.
+- **Environment protection depends on repository visibility.** On the
+  GitHub plan used for this repository, environment protection rules are
+  enforced only for public repositories. Making the repository private again
+  would stop enforcing the approval gate while AWS continued to trust the
+  environment subject. The gate must be replaced before any visibility
+  change.
+- **Renaming the repository changes the pinned subject**, because the subject
+  contains the repository name. The pinned identity in the Terraform
+  configuration must be updated and applied from an administrator
+  workstation, since the pipeline cannot authenticate until it matches.
 
 ## Scope
 
-This document covers authentication and the GitHub Actions primitives used
-to implement it. Pipeline-specific logic (build, test, deploy sequencing,
-and drift detection) is documented separately.
+This document covers authentication, role scoping, and the GitHub Actions
+primitives used to implement them. Drift detection and change-control rules
+are documented in `drift.md`.
