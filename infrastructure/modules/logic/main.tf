@@ -234,6 +234,14 @@ resource "aws_apigatewayv2_stage" "default" {
   name        = "$default" # Special stage name meaning "no extra path prefix"
   auto_deploy = true       # Automatically deploy changes to the API without manual deployment steps. Every change to routes/integrations goes live automatically.
 
+  # Stage-level throttling: caps the request rate on every route, as a safeguard
+  # against a runaway loop or abuse driving up Lambda invocations and cost.
+  # Above the limit, API Gateway answers with HTTP 429, and the site's
+  # JavaScript already shows its fallback text if a call fails.
+  default_route_settings {
+    throttling_rate_limit  = 10   # steady-state requests per second
+    throttling_burst_limit = 20   # short-term burst allowance
+  }
   tags = var.tags
 }
 
