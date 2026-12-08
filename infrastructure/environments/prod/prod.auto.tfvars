@@ -19,3 +19,5 @@ table_name = "wael-cloud-resume-visitor-count"
 github_repo_immutable = "waelLotfy@74569844/cloud-resume-challenge@1353849887"
 
 hosted_zone_id = "Z064989234VUT6V0S4I86"
+
+domain_name = "wael-amr.com"

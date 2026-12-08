@@ -3,6 +3,7 @@ terraform {
     aws = {
       source  = "hashicorp/aws"
       version = "6.36.0"
+      configuration_aliases = [aws.us_east_1]   # the module receives this second provider from the root
     }
   }
 }
@@ -81,6 +82,10 @@ resource "aws_cloudfront_origin_access_control" "resume_oac" {
 # Global Content Delivery Network (CDN) to serve content over HTTPS from edge caches.
 # --------------------------------------------------------------------
    resource "aws_cloudfront_distribution" "resume_cdn" {
+
+        # The names the distribution answers to.
+        aliases = local.site_names
+
         # The origin is the S3 bucket we created earlier.
         origin {
         domain_name = aws_s3_bucket.resume_site.bucket_regional_domain_name # Use the regional domain name for S3 (not the website endpoint)
@@ -110,7 +115,10 @@ resource "aws_cloudfront_origin_access_control" "resume_oac" {
 
 
         viewer_certificate {
-        cloudfront_default_certificate = true # Use the default CloudFront certificate (for *.cloudfront.net domains). For custom domains, you would use an ACM certificate here.
+          # Use the validated certificate, so it is only attached once it is issued.
+          acm_certificate_arn      = aws_acm_certificate_validation.site.certificate_arn
+          ssl_support_method       = "sni-only"
+          minimum_protocol_version = "TLSv1.2_2021"
         }
 
 
@@ -156,6 +164,78 @@ resource "aws_s3_bucket_policy" "resume_site_cf_policy" {
     ]
   })
 }
-# TODO: aws_acm_certificate (validated via DNS, must be in us-east-1 for CloudFront)
-# resource "aws_acm_certificate" "site" {
-# }
+# ============================================================
+# Custom domain: certificate, validation, and DNS records.
+# ============================================================
+
+locals {
+  # Both names serve the same site.
+  site_names = [var.domain_name, "www.${var.domain_name}"]
+
+  # One alias record per name and per record type (A for IPv4, AAAA for IPv6).
+  alias_records = {
+    for pair in setproduct(local.site_names, ["A", "AAAA"]) :
+    "${pair[0]}-${pair[1]}" => { name = pair[0], type = pair[1] }
+  }
+}
+
+# The existing hosted zone, created when the domain was registered.
+# Terraform only READS it and manages records inside it, so it can never delete the zone.
+data "aws_route53_zone" "site" {
+  zone_id = var.hosted_zone_id
+}
+
+# The certificate. It must be in us-east-1 for CloudFront.
+resource "aws_acm_certificate" "site" {
+  provider                  = aws.us_east_1
+  domain_name               = var.domain_name
+  subject_alternative_names = ["www.${var.domain_name}"]
+  validation_method         = "DNS"
+  tags                      = var.tags
+
+  # Create the replacement before removing the old one if it ever changes.
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# The validation records ACM asks for, one per name on the certificate.
+resource "aws_route53_record" "certificate_validation" {
+  for_each = {
+    for dvo in aws_acm_certificate.site.domain_validation_options : dvo.domain_name => {
+      name   = dvo.resource_record_name
+      type   = dvo.resource_record_type
+      record = dvo.resource_record_value
+    }
+  }
+
+  allow_overwrite = true
+  zone_id         = data.aws_route53_zone.site.zone_id
+  name            = each.value.name
+  type            = each.value.type
+  records         = [each.value.record]
+  ttl             = 60
+}
+
+# Waits until ACM has validated the records and issued the certificate.
+resource "aws_acm_certificate_validation" "site" {
+  provider                = aws.us_east_1
+  certificate_arn         = aws_acm_certificate.site.arn
+  validation_record_fqdns = [for record in aws_route53_record.certificate_validation : record.fqdn]
+}
+
+# Alias records: point both names at the CloudFront distribution.
+# Queries for alias records that point at CloudFront are free.
+resource "aws_route53_record" "site_alias" {
+  for_each = local.alias_records
+
+  zone_id = data.aws_route53_zone.site.zone_id
+  name    = each.value.name
+  type    = each.value.type
+
+  alias {
+    name                   = aws_cloudfront_distribution.resume_cdn.domain_name
+    zone_id                = aws_cloudfront_distribution.resume_cdn.hosted_zone_id
+    evaluate_target_health = false
+  }
+}

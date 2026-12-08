@@ -25,7 +25,7 @@ variable "bucket_name" {
 }
 # TODO: variable "domain_name" { type = string }
 variable "tags" {
-  type    = map(string)
+  type = map(string)
 }
 
 variable "table_name" {
@@ -39,5 +39,9 @@ variable "github_repo_immutable" {
 }
 
 variable "hosted_zone_id" {
+  type = string
+}
+
+variable "domain_name" {
   type = string
 }
