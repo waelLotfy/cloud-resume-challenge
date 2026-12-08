@@ -37,3 +37,7 @@ variable "github_repo_immutable" {
   description = "Immutable-ID form of the repository (owner@ownerId/name@repoId) used in OIDC subject claims when the repo's sub claim uses immutable IDs"
   type        = string
 }
+
+variable "hosted_zone_id" {
+  type = string
+}
