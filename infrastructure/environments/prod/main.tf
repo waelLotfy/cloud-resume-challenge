@@ -11,10 +11,18 @@
 module "presentation" {
 
   source = "../../modules/presentation"
+
+  # Pass both providers into the module.
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
   # The root module provides the actual bucket name.
   # This value flows into the module's variable "bucket_name".
-  bucket_name = var.bucket_name
-  tags = var.tags
+  bucket_name    = var.bucket_name
+  tags           = var.tags
+  domain_name    = var.domain_name
+  hosted_zone_id = var.hosted_zone_id
 }
 
 module "data" {
@@ -22,14 +30,14 @@ module "data" {
   # The root module provides the actual table name.
   # This value flows into the module's variable "table_name".
   table_name = var.table_name
-  tags = var.tags
+  tags       = var.tags
 }
 
 module "logic" {
-  source = "../../modules/logic" # The root module provides the actual table name and ARN.
+  source     = "../../modules/logic" # The root module provides the actual table name and ARN.
   table_name = module.data.table_name
   table_arn  = module.data.table_arn
-  tags = var.tags
+  tags       = var.tags
 }
 
 module "cicd" {
@@ -52,7 +60,7 @@ module "cicd" {
   ]
   #api_gateway_execution_arn = module.logic.api_gateway_execution_arn
   cloudfront_oac_arn = module.presentation.cloudfront_oac_arn
-  api_gateway_arn    = module.logic.api_gateway_arn          # replaces api_gateway_execution_arn
+  api_gateway_arn    = module.logic.api_gateway_arn # replaces api_gateway_execution_arn
   aws_region         = var.aws_region
   tags               = var.tags
   hosted_zone_id     = var.hosted_zone_id

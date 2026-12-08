@@ -34,9 +34,10 @@ provider "aws" {
 }
 
 
-# The ACM certificate for CloudFront must be requested in us-east-1
-# regardless of the region used for other resources.
-# TODO: provider "aws" {
-#   alias  = "us_east_1"
-#   region = "us-east-1"
-# }
+# CloudFront only accepts certificates from us-east-1, so certificates
+# need their own provider pointed at that region.
+provider "aws" {
+  alias   = "us_east_1"
+  region  = "us-east-1"
+  profile = var.aws_profile # null in CI, like the main provider
+}
