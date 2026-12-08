@@ -79,3 +79,8 @@ variable "api_gateway_arn" {
 variable "aws_region" {
   type = string
 }
+
+variable "hosted_zone_id" {
+  description = "ID of the Route 53 hosted zone for the site's domain. Scopes the Terraform deploy role's DNS permissions to this one zone."
+  type        = string
+}

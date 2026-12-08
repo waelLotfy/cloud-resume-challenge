@@ -55,4 +55,5 @@ module "cicd" {
   api_gateway_arn    = module.logic.api_gateway_arn          # replaces api_gateway_execution_arn
   aws_region         = var.aws_region
   tags               = var.tags
+  hosted_zone_id     = var.hosted_zone_id
 }

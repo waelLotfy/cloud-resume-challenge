@@ -6,6 +6,9 @@ terraform {
     }
   }
 }
+
+# Used to build ACM certificate ARNs. The account ID comes from the credentials in use.
+data "aws_caller_identity" "current" {}
 # ============================================================
 # Fetch GitHub's current TLS certificate thumbprint - required
 # by AWS to verify that OIDC tokens are genuinely signed by
@@ -179,6 +182,47 @@ data "aws_iam_policy_document" "github_actions_permissions" {
           values = ["lambda.amazonaws.com"]
         }
     }
+
+  # Route 53: manage records in this one hosted zone only. The zone itself is
+  # not managed by Terraform, so zone-level actions such as deleting it are
+  # deliberately not granted.
+  statement {
+    sid    = "ManageDnsRecords"
+    effect = "Allow"
+    actions = [
+      "route53:GetHostedZone",
+      "route53:ListTagsForResource",
+      "route53:ListResourceRecordSets",
+      "route53:ChangeResourceRecordSets",
+    ]
+    resources = ["arn:aws:route53:::hostedzone/${var.hosted_zone_id}"]
+  }
+
+  # Record changes are applied asynchronously; Terraform polls the change until it completes.
+  statement {
+    sid       = "ReadDnsChangeStatus"
+    effect    = "Allow"
+    actions   = ["route53:GetChange"]
+    resources = ["arn:aws:route53:::change/*"]
+  }
+
+  # Certificates used by CloudFront must live in us-east-1, whatever region
+  # the rest of the stack uses.
+  statement {
+    sid       = "ManageCloudFrontCertificates"
+    effect    = "Allow"
+    actions   = ["acm:*"]
+    resources = ["arn:aws:acm:us-east-1:${data.aws_caller_identity.current.account_id}:certificate/*"]
+  }
+
+  # These two cannot be limited to a specific certificate: a new certificate
+  # has no ARN yet, and listing is account-wide.
+  statement {
+    sid       = "RequestAndListCertificates"
+    effect    = "Allow"
+    actions   = ["acm:RequestCertificate", "acm:ListCertificates"]
+    resources = ["*"]
+  }
 }
 
 resource "aws_iam_role_policy" "github_actions_permissions" {
