@@ -38,6 +38,7 @@ module "logic" {
   table_name = module.data.table_name
   table_arn  = module.data.table_arn
   tags       = var.tags
+  allowed_origins = ["https://${var.domain_name}", "https://www.${var.domain_name}"]
 }
 
 module "cicd" {

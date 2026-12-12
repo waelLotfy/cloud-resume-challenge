@@ -29,16 +29,14 @@ dynamoDB = boto3.resource("dynamodb") # Create a DynamoDB resource object
 TABLE_NAME = os.environ["TABLE_NAME"] # Get the table name from the environment variable
 table = dynamoDB.Table(TABLE_NAME) # Get the DynamoDB table object
 
-# CORS headers, reused in every response (success or error).
-# Access-Control-Allow-Origin: "*" allows any origin to call this API.
-# It could be restricted to your exact CloudFront domain later for
-# tighter security, but "*" is fine for a public read-only endpoint.
+# Headers returned with every response (success or error).
+# CORS is configured on the API itself (Terraform, modules/logic), which adds
+# the Access-Control-Allow-Origin header; none is set here.
 # Cache-Control: no-store is included even on this READ endpoint,
 # not because a bug exists today, but because the underlying value
 # changes on every write - any future caching layer (browser,
 # proxy, CDN) added later must never serve a stale count here either.
-CORS_HEADERS = {
-    "Access-Control-Allow-Origin": "*", # Allow any origin to call this API
+RESPONSE_HEADERS = {
     "Content-Type": "application/json", # Set the content type to JSON
     "Cache-Control": "no-store", # Do not cache the response
 }
@@ -61,7 +59,7 @@ def lambda_handler(event, context):
         # Return a successful response with the visitor count
         return {
             "statusCode": 200, # HTTP status code 200 OK
-            "headers": CORS_HEADERS, # Include CORS headers
+            "headers": RESPONSE_HEADERS, # Include RESPONSE headers
             "body": json.dumps({"visitorCount": visitor_count}), # Return the visitor count as JSON
         }
     except Exception as e:
@@ -72,6 +70,6 @@ def lambda_handler(event, context):
         print(f"Error getting visitor count: {e}")
         return {
             "statusCode": 500,
-            "headers": CORS_HEADERS,
+            "headers": RESPONSE_HEADERS,
             "body": json.dumps({"error": "Could not retrieve visitor count."}),
         }

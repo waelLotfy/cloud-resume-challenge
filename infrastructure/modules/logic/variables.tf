@@ -18,3 +18,8 @@ variable "tags" {
   type = map(string)
   default = {}
 }
+
+variable "allowed_origins" {
+  description = "Origins whose pages may call the API from a browser. Browsers block responses for any other origin."
+  type        = list(string)
+}

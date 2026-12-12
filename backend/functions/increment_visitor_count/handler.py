@@ -30,17 +30,15 @@ dynamodb = boto3.resource("dynamodb")
 TABLE_NAME = os.environ["TABLE_NAME"]
 table = dynamodb.Table(TABLE_NAME)
 
-# CORS headers, reused in every response (success or error).
-# Access-Control-Allow-Origin: "*" allows any origin to call this API.
-# You could restrict this to your exact CloudFront domain later for
-# tighter security, but "*" is fine for a public read-only endpoint.
+# Headers returned with every response (success or error).
+# CORS is configured on the API itself (Terraform, modules/logic), which adds
+# the Access-Control-Allow-Origin header; none is set here.
 # Cache-Control: no-store tells any browser or intermediary cache
 # (including CloudFront, if ever placed in front of this route) to
 # NEVER cache this response - every increment must reach the real
 # Lambda, never a stale cached copy. This is the "Latency Whisperer"
 # mod's POST-caching safeguard, applied here instead of in CloudFront.
-CORS_HEADERS = {
-    "Access-Control-Allow-Origin": "*",
+RESPONSE_HEADERS = {
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
 }
@@ -71,7 +69,7 @@ def lambda_handler(event, context):
 
         return {
             "statusCode": 200,
-            "headers": CORS_HEADERS,
+            "headers": RESPONSE_HEADERS,
             "body": json.dumps({"visitorCount": new_count}),
         }
 
@@ -79,6 +77,6 @@ def lambda_handler(event, context):
         print(f"Error incrementing visitor count: {e}")
         return {
             "statusCode": 500,
-            "headers": CORS_HEADERS,
+            "headers": RESPONSE_HEADERS,
             "body": json.dumps({"error": "Could not update visitor count."}),
         }

@@ -189,6 +189,15 @@ resource "aws_apigatewayv2_api" "visitor_count_api" {
   name          = "visitor-count-api" # Real AWS name for this API
   protocol_type = "HTTP"              # HTTP API (not the older REST API type)
   tags          = var.tags
+
+  # CORS is handled by API Gateway itself: it adds the allow-origin header for
+  # these origins, so the Lambda functions do not set it.
+  cors_configuration {
+    allow_origins = var.allowed_origins
+    allow_methods = ["GET", "POST", "OPTIONS"]
+    allow_headers = ["content-type"]
+    max_age       = 3600
+  }
 }
 
 # ------------------------------------------------------------
