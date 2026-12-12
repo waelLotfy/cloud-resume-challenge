@@ -28,6 +28,7 @@ concurrency:
 env:
   BUCKET: wael-cloud-resume-2026
   DISTRIBUTION_ID: E36UMKC34B0YXC
+  SITE_URL: https://wael-amr.com
 
 jobs:
   deploy:
@@ -70,18 +71,16 @@ jobs:
 
       - name: Verify the live site
         run: |
-          # Look up the address from AWS instead of hardcoding it.
-          # When the custom domain is added later, switch this check to that domain.
-          domain=$(aws cloudfront get-distribution --id "$DISTRIBUTION_ID" --query Distribution.DomainName --output text)
-          base="https://$domain"
+          # Check the real public address, which tests DNS, the certificate,
+          # CloudFront and the site files together.
 
           # The main page must return 200 and contain the visitor counter element.
-          curl --fail --silent --show-error --location --max-time 30 "$base/" --output page.html
+          curl --fail --silent --show-error --location --max-time 30 "$SITE_URL/" --output page.html
           grep -q 'id="visitor-count"' page.html
 
           # The stylesheet and script must also be reachable (catches broken relative paths).
           for path in /css/styles.css /js/main.js; do
-            curl --fail --silent --show-error --location --max-time 30 --output /dev/null "$base$path"
+            curl --fail --silent --show-error --location --max-time 30 --output /dev/null "$SITE_URL$path"
           done
 
-          echo "Live site verified at $base"
+          echo "Live site verified at $SITE_URL"
