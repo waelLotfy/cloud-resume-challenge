@@ -369,7 +369,6 @@ data "aws_iam_policy_document" "github_actions_frontend_permissions" {
     actions = [
       "cloudfront:CreateInvalidation",
       "cloudfront:GetInvalidation",
-      "cloudfront:GetDistribution",
     ]
     resources = [var.cloudfront_distribution_arn]
   }
