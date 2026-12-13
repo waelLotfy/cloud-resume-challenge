@@ -4,8 +4,8 @@
 
 This document describes how GitHub Actions workflows authenticate to AWS
 without storing any long-lived credentials, how the trust relationship is
-scoped, which IAM role each workflow uses, and which GitHub Actions concepts
-the CI/CD pipeline relies on.
+scoped, which IAM role each workflow uses and exactly what each role may do,
+and which GitHub Actions concepts the CI/CD pipeline relies on.
 
 ## Background: the problem with static credentials
 
@@ -97,8 +97,8 @@ which would defeat the purpose of pinning.
 | Role | Trusted subject | Permissions | Used by |
 |---|---|---|---|
 | Plan-only | Pull request events; default-branch events | AWS-managed `ReadOnlyAccess`, plus a narrow write on the Terraform state lock object | Pull request plan check; scheduled drift check; the plan job of the backend deploy |
-| Terraform deploy | Jobs that declare the `prod` environment | Service-scoped permissions on this project's resources (the site bucket, the CloudFront distribution and its origin access control, the DynamoDB table, the Lambda functions, the API, and the two Lambda execution roles), plus Terraform state access | The apply job of the backend deploy, after approval |
-| Frontend deploy | Pushes to the default branch | List, upload, and delete objects in the site bucket; create and read CloudFront invalidations; read the distribution | The frontend deploy |
+| Terraform deploy | Jobs that declare the `prod` environment | Service-scoped permissions on this project's resources, plus Terraform state access (listed below) | The apply job of the backend deploy, after approval |
+| Frontend deploy | Pushes to the default branch | List, upload, and delete objects in the site bucket; create and read CloudFront invalidations (listed below) | The frontend deploy |
 
 Each role's reach matches what its workflow needs:
 
@@ -119,6 +119,61 @@ Each role's reach matches what its workflow needs:
 The roles that the pipeline itself assumes are not manageable by the
 pipeline. Changes to them are applied from an administrator workstation
 (see `drift.md`).
+
+## Permission policies
+
+The lists below match the policies applied in AWS and defined in
+`infrastructure/modules/cicd/main.tf`. Statement names are the `Sid` values
+used in the policies.
+
+### Terraform deploy role
+
+The deploy role is scoped by service and by resource, not by individual
+action. Terraform needs a wide set of actions to create, update, and delete
+each resource type it manages, so the limits are the resource scoping below
+and the approval gate in front of the role.
+
+| Statement | Actions | Resources |
+|---|---|---|
+| `StateBucketAccess` | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket` | The Terraform state bucket and its objects |
+| `ResumeBucketAccess` | `s3:*` | The site bucket and its objects |
+| `CloudFrontAccess` | `cloudfront:*` | The site's CloudFront distribution and its origin access control |
+| `DynamoDBTableAccess` | `dynamodb:*` | The visitor-count table |
+| `LambdaFunctionAccess` | `lambda:*` | The two Lambda functions |
+| `APIGatewayAccess` | `apigateway:*` | The API, everything beneath it, and API Gateway tags in the region |
+| `ManageLambdaExecutionRoles` | `iam:GetRole`, `iam:CreateRole`, `iam:DeleteRole`, `iam:UpdateRole`, `iam:UpdateAssumeRolePolicy`, `iam:TagRole`, `iam:UntagRole`, `iam:PutRolePolicy`, `iam:GetRolePolicy`, `iam:DeleteRolePolicy`, `iam:ListRolePolicies`, `iam:AttachRolePolicy`, `iam:DetachRolePolicy`, `iam:ListAttachedRolePolicies`, `iam:ListInstanceProfilesForRole` | The two Lambda execution roles |
+| `PassLambdaExecutionRoles` | `iam:PassRole`, only when the role is passed to `lambda.amazonaws.com` | The two Lambda execution roles |
+| `ManageDnsRecords` | `route53:GetHostedZone`, `route53:ListTagsForResource`, `route53:ListResourceRecordSets`, `route53:ChangeResourceRecordSets` | The site's hosted zone |
+| `ReadDnsChangeStatus` | `route53:GetChange` | Route 53 change records |
+| `ManageCloudFrontCertificates` | `acm:*` | ACM certificates in `us-east-1` (the region CloudFront reads certificates from) |
+| `RequestAndListCertificates` | `acm:RequestCertificate`, `acm:ListCertificates` | All resources; these two actions cannot be limited to a specific certificate |
+
+Deliberately not granted:
+
+- Any change to the pipeline's own IAM roles and policies. Changes to those
+  are applied manually (see `drift.md`).
+- Any hosted zone action beyond reading it and changing records inside it, so
+  the role cannot delete the zone.
+- Access to any other AWS service.
+
+### Frontend deploy role
+
+| Statement | Actions | Resources |
+|---|---|---|
+| `ListResumeBucket` | `s3:ListBucket` | The site bucket |
+| `PublishSiteFiles` | `s3:PutObject`, `s3:DeleteObject` | Objects in the site bucket |
+| `InvalidateCache` | `cloudfront:CreateInvalidation`, `cloudfront:GetInvalidation` | The site's CloudFront distribution |
+
+### Plan-only role
+
+| Policy | Actions | Resources |
+|---|---|---|
+| AWS-managed `ReadOnlyAccess` | Read, list, and describe actions across AWS services | All resources |
+| Inline `StateLockFileAccess` | `s3:PutObject`, `s3:DeleteObject` | The Terraform state lock object only |
+
+The role cannot create, change, or delete any project resource. The only
+write it holds is on the lock object that Terraform creates and removes
+around each plan.
 
 ## Workflows and the roles they use
 

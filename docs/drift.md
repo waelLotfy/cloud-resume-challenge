@@ -13,8 +13,8 @@ scoping for the pipelines are documented in
 Drift is any gap between what `infrastructure/` (Terraform) declares and what
 exists in AWS, caused by a manual console change, a bypassed pipeline run, or
 a forgotten out-of-band edit. Terraform is the single source of truth for
-every AWS resource in this project, so any such gap is unintended and should
-be caught early rather than discovered during a later `terraform apply`.
+the AWS resources it manages, so any such gap is unintended and should be
+caught early rather than discovered during a later `terraform apply`.
 
 ## Detection
 
@@ -45,6 +45,18 @@ Workflow: `.github/workflows/terraform-drift-check.yml`
 - This check detects drift introduced by any route other than a pull request,
   such as a console edit or a change made directly through the AWS CLI.
 
+### Scope of the drift check
+
+The check covers everything in `infrastructure/environments/prod`. It does
+not cover the following, which are managed by other means:
+
+- **Site files in the S3 bucket**, deployed by the frontend pipeline.
+- **The domain registration and its hosted zone**, created manually (see
+  below). The records inside the zone are managed by Terraform and are
+  covered.
+- **The Terraform state bucket**, managed by the separate configuration in
+  `infrastructure/bootstrap`, which is applied manually.
+
 ## Controlled change paths
 
 ### Infrastructure and Lambda code
@@ -70,7 +82,8 @@ Workflow: `.github/workflows/frontend-deploy.yml`
 Site files are not managed by Terraform. A push to `main` that changes
 `frontend/src/` publishes the files to S3 under a narrow role that can only
 upload objects and manage cache invalidations, clears the CloudFront cache,
-and verifies that the live site responds correctly. No approval is required.
+and verifies that the live site responds correctly at its public address. No
+approval is required.
 
 ## What happens when drift is detected?
 
@@ -94,8 +107,9 @@ exists regardless, so the pipeline matches how a team would operate.
 ## What is allowed manually vs. what must go through CI?
 
 - **Terraform-managed resources are never changed in the AWS Console**
-  (S3, CloudFront, DynamoDB, Lambda, API Gateway, IAM roles and policies).
-  Every change is a Terraform code change, reviewed through a pull request.
+  (S3, CloudFront, DynamoDB, Lambda, API Gateway, IAM roles and policies,
+  certificates, and DNS records). Every change is a Terraform code change,
+  reviewed through a pull request.
 - **Lambda code is deployed only by applying the Terraform configuration.**
   Deploying it any other way, for example by updating the function code
   directly, would change the live code hash behind Terraform's back and
@@ -105,6 +119,12 @@ exists regardless, so the pipeline matches how a team would operate.
   to them; the rule is what keeps the bucket consistent with the repository.
 - **Read-only console use is always permitted**: browsing resources,
   reading CloudWatch logs, checking metrics.
+- **Exception: domain registration and its hosted zone.** Registering a domain
+  cannot be automated through Terraform, and the registrar creates the hosted
+  zone as part of registration. Both were created manually. Terraform
+  references the zone by its ID and manages only the records inside it, so it
+  cannot delete the zone. Records in that zone are changed only through
+  Terraform.
 - **Exception: the pipeline's own IAM roles.** Changes to the roles and trust
   policies that the pipeline itself assumes (`infrastructure/modules/cicd`),
   including updating the pinned repository identity after a repository
@@ -142,7 +162,9 @@ identical.
 - Plan output posted as a pull request comment
 - Daily scheduled `terraform plan` check, independent of pull requests
 - Manual approval through a GitHub Environment before production `apply`
-- A written drift policy (this document) covering what happens when drift is detected, who approves changes, and what may be changed manually versus through CI
+- A written drift policy (this document) covering what happens when drift is
+  detected, who approves changes, and what may be changed manually versus
+  through CI
 
 ## Deliberately not implemented
 

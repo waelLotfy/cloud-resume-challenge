@@ -26,12 +26,7 @@ a single icon in the diagram for brevity. Each function reads/writes the
 count in DynamoDB using its own scoped IAM role and returns it back up the 
 chain to the browser.
 
-Deployments are automated with GitHub Actions.
-Frontend changes are synced to S3 and the CloudFront cache is invalidated.
-Backend changes, including the Lambda code, are deployed by applying the Terraform configuration after
-a manual approval, so Terraform remains the single source of truth for what runs in AWS.
-Both pipelines authenticate with short-lived IAM roles instead of stored AWS credentials.
-</br>
+Deployments are automated with GitHub Actions. Frontend changes are synced to S3, the CloudFront cache is invalidated, and the live site is checked afterwards. Backend changes, including the Lambda code, are deployed by applying the Terraform configuration after a manual approval, then verified with smoke tests against the live API, so Terraform remains the single source of truth for what runs in AWS. Each pipeline authenticates with a short-lived IAM role instead of stored AWS credentials.</br>
 
 ## Security
 
