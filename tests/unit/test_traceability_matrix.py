@@ -6,8 +6,8 @@ in docs/traceability-matrix.md with valid columns and mappings.
 
 from __future__ import annotations
 
+import re
 import unittest
-from pathlib import Path
 
 from scripts.check_traceability import (
     EXPECTED_COLUMNS,
@@ -17,6 +17,9 @@ from scripts.check_traceability import (
     extract_section_ids,
     parse_traceability_matrix,
 )
+
+VALID_STATUSES = {"Not started", "In progress", "Implemented", "Verified"}
+ISSUE_REF_PATTERN = re.compile(r"#\d+")
 
 
 class TestTraceabilityMatrix(unittest.TestCase):
@@ -43,8 +46,9 @@ class TestTraceabilityMatrix(unittest.TestCase):
             self.assertIn(fr_id, matrix_rows, f"Missing {fr_id} in matrix")
             row = matrix_rows[fr_id]
             self.assertEqual(row["Type"], "Functional")
-            self.assertEqual(row["Status"], "Not started")
-            self.assertEqual(row["Tracked by (Issue)"], "_TBD_")
+            self.assertIn(row["Status"], VALID_STATUSES, f"Invalid status for {fr_id}: {row['Status']}")
+            self.assertRegex(row["Tracked by (Issue)"], ISSUE_REF_PATTERN, f"Missing issue ref for {fr_id}")
+            self.assertNotIn("TBD", row["Test Reference"], f"Unresolved TBD in Test Reference for {fr_id}")
 
     def test_all_nfrs_present_in_matrix(self) -> None:
         """Verify all non-functional requirements from NFR doc are in the matrix."""
@@ -56,8 +60,9 @@ class TestTraceabilityMatrix(unittest.TestCase):
             self.assertIn(nfr_id, matrix_rows, f"Missing {nfr_id} in matrix")
             row = matrix_rows[nfr_id]
             self.assertEqual(row["Type"], "Non-Functional")
-            self.assertEqual(row["Status"], "Not started")
-            self.assertEqual(row["Tracked by (Issue)"], "_TBD_")
+            self.assertIn(row["Status"], VALID_STATUSES, f"Invalid status for {nfr_id}: {row['Status']}")
+            self.assertRegex(row["Tracked by (Issue)"], ISSUE_REF_PATTERN, f"Missing issue ref for {nfr_id}")
+            self.assertNotIn("TBD", row["Test Reference"], f"Unresolved TBD in Test Reference for {nfr_id}")
 
 
 if __name__ == "__main__":

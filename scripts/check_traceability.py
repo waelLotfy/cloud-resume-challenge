@@ -72,7 +72,9 @@ def parse_traceability_matrix(matrix_path: Path) -> tuple[list[str], dict[str, d
         if len(cols) != len(headers):
             continue
         row_dict = dict(zip(headers, cols))
-        req_id = row_dict.get("ID", "")
+        raw_id = row_dict.get("ID", "")
+        link_match = re.match(r"^\[([^\]]+)\]\([^)]+\)$", raw_id)
+        req_id = link_match.group(1).strip() if link_match else raw_id
         if req_id and (req_id.startswith("FR") or req_id.startswith("NFR")):
             rows[req_id] = row_dict
 
