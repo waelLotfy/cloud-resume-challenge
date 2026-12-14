@@ -15,7 +15,7 @@ output "get_visitor_count_function_name" {
 # references the Lambda resource directly rather than through
 # this output.
 output "get_visitor_count_invoke_arn" {
-  value = aws_lambda_function.get_visitor_count.invoke_arn  # Needed by API Gateway in the next step
+  value = aws_lambda_function.get_visitor_count.invoke_arn # Needed by API Gateway in the next step
 }
 
 # Same purpose as above in "get_visitor_count_function_name", for the write-only function.
@@ -25,14 +25,14 @@ output "increment_visitor_count_function_name" {
 
 # Same purpose as above in "get_visitor_count_invoke_arn", for the write-only function.
 output "increment_visitor_count_invoke_arn" {
-  value = aws_lambda_function.increment_visitor_count.invoke_arn  # Needed by API Gateway in the next step
+  value = aws_lambda_function.increment_visitor_count.invoke_arn # Needed by API Gateway in the next step
 }
 
 # The live API Gateway base URL. Consumed by: main.js (hardcoded
 # from this value), Playwright smoke tests, and Postman/manual
 # testing.
 output "api_endpoint" {
-  value = aws_apigatewayv2_api.visitor_count_api.api_endpoint   # The base URL - e.g. https://xxxx.execute-api.eu-central-1.amazonaws.com
+  value = aws_apigatewayv2_api.visitor_count_api.api_endpoint # The base URL - e.g. https://xxxx.execute-api.eu-central-1.amazonaws.com
 }
 
 # Consumed by modules/cicd: scopes the GitHub Actions role's IAM

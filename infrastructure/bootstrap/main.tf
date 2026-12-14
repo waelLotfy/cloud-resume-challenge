@@ -16,8 +16,8 @@ terraform {
 }
 
 provider "aws" {
-    region  = var.aws_region
-    profile = var.aws_profile
+  region  = var.aws_region
+  profile = var.aws_profile
 }
 
 resource "aws_s3_bucket" "terraform_state" {
@@ -51,10 +51,8 @@ resource "aws_s3_bucket_versioning" "terraform_state_versioning" {
 
 # Block all public access - this bucket should never be reachable
 # by anyone outside explicitly granted IAM principals.
-# Block all public access - this bucket should never be reachable
-# by anyone outside explicitly granted IAM principals.
 resource "aws_s3_bucket_public_access_block" "terraform_state_block" {
-  bucket = aws_s3_bucket.terraform_state.id
+  bucket                  = aws_s3_bucket.terraform_state.id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -68,8 +66,8 @@ resource "aws_s3_bucket_public_access_block" "terraform_state_block" {
 # access to THIS specific bucket.
 data "aws_iam_policy_document" "terraform_state_access" {
   statement {
-    sid     = "AllowStateAccessToAuthorizedPrincipals"
-    effect  = "Allow"
+    sid    = "AllowStateAccessToAuthorizedPrincipals"
+    effect = "Allow"
     actions = [
       "s3:GetObject",
       "s3:PutObject",

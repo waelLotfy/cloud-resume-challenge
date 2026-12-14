@@ -5,7 +5,7 @@
 # authorized_principal_arns, once added there, so this role can
 # also read/write the Terraform state bucket.
 output "github_actions_role_arn" {
-  value       = aws_iam_role.github_actions.arn
+  value = aws_iam_role.github_actions.arn
 }
 
 output "github_actions_plan_role_arn" {

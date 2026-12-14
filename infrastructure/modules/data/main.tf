@@ -12,11 +12,11 @@
 resource "aws_dynamodb_table" "visitor_count" {
   name         = var.table_name
   billing_mode = var.billing_mode
-  hash_key = "id"
+  hash_key     = "id"
 
   attribute {
     name = "id"
     type = "S"
   }
-  tags         = var.tags
+  tags = var.tags
 }

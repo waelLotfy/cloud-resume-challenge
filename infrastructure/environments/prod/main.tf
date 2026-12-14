@@ -34,10 +34,10 @@ module "data" {
 }
 
 module "logic" {
-  source     = "../../modules/logic" # The root module provides the actual table name and ARN.
-  table_name = module.data.table_name
-  table_arn  = module.data.table_arn
-  tags       = var.tags
+  source          = "../../modules/logic" # The root module provides the actual table name and ARN.
+  table_name      = module.data.table_name
+  table_arn       = module.data.table_arn
+  tags            = var.tags
   allowed_origins = ["https://${var.domain_name}", "https://www.${var.domain_name}"]
 }
 

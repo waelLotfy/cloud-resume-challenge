@@ -14,9 +14,9 @@ data "aws_caller_identity" "current" {}
 # by AWS to verify that OIDC tokens are genuinely signed by
 # GitHub's identity provider, not forged.
 # ============================================================
- data "tls_certificate" "github" {
-   url = "https://token.actions.githubusercontent.com"
- }
+data "tls_certificate" "github" {
+  url = "https://token.actions.githubusercontent.com"
+}
 
 # ============================================================
 # Register GitHub's OIDC provider as a trusted identity source.
@@ -26,8 +26,8 @@ data "aws_caller_identity" "current" {}
 # and should be imported rather than recreated.
 # ============================================================
 resource "aws_iam_openid_connect_provider" "github" {
-  url = "https://token.actions.githubusercontent.com" # The issuer URL for GitHub's OIDC provider.This is GitHub's OIDC service.
-  client_id_list = ["sts.amazonaws.com"]              # The only client ID that AWS supports for OIDC providers. STS is the AWS service that issues temporary credentials when GitHub assumes your deployment role.
+  url             = "https://token.actions.githubusercontent.com"                  # The issuer URL for GitHub's OIDC provider.This is GitHub's OIDC service.
+  client_id_list  = ["sts.amazonaws.com"]                                          # The only client ID that AWS supports for OIDC providers. STS is the AWS service that issues temporary credentials when GitHub assumes your deployment role.
   thumbprint_list = [data.tls_certificate.github.certificates[0].sha1_fingerprint] # GitHub's current TLS certificate thumbprint, fetched above
 
   tags = var.tags
@@ -41,11 +41,11 @@ resource "aws_iam_openid_connect_provider" "github" {
 # ============================================================
 data "aws_iam_policy_document" "github_actions_trust" {
   statement {
-    effect = "Allow"
+    effect  = "Allow"
     actions = ["sts:AssumeRoleWithWebIdentity"]
 
     principals {
-      type        = "Federated" # The principal type is "Federated" for OIDC providers.
+      type        = "Federated"                                  # The principal type is "Federated" for OIDC providers.
       identifiers = [aws_iam_openid_connect_provider.github.arn] # The ARN of the OIDC provider we just created. This tells AWS that tokens issued by this provider are allowed to assume the role.
     }
 
@@ -66,7 +66,7 @@ data "aws_iam_policy_document" "github_actions_trust" {
       # Only jobs that declare `environment: prod` can assume this write-capable role.
       # The environment's required reviewer therefore gates AWS access itself,
       # not just the workflow file.
-      values   = ["repo:${var.github_repo_immutable}:environment:${var.github_environment}"]
+      values = ["repo:${var.github_repo_immutable}:environment:${var.github_environment}"]
     }
   }
 }
@@ -87,8 +87,8 @@ resource "aws_iam_role" "github_actions" {
 data "aws_iam_policy_document" "github_actions_permissions" {
   # Terraform state bucket access.
   statement {
-    sid     = "StateBucketAccess"
-    effect  = "Allow"
+    sid    = "StateBucketAccess"
+    effect = "Allow"
     actions = [
       "s3:GetObject",
       "s3:PutObject",
@@ -120,20 +120,20 @@ data "aws_iam_policy_document" "github_actions_permissions" {
 
   # DynamoDB table management.
   statement {
-    sid     = "DynamoDBTableAccess"
-    effect  = "Allow"
+    sid    = "DynamoDBTableAccess"
+    effect = "Allow"
     actions = [
-      "dynamodb:*" ]
+    "dynamodb:*"]
     resources = [var.dynamodb_table_arn]
   }
 
   # Lambda function management, scoped to this project's two functions.
   statement {
-      sid     = "LambdaFunctionAccess"
-      effect  = "Allow"
-      actions = [
-      "lambda:*" ]
-      resources = var.lambda_function_arns
+    sid    = "LambdaFunctionAccess"
+    effect = "Allow"
+    actions = [
+    "lambda:*"]
+    resources = var.lambda_function_arns
   }
 
   # API Gateway: management actions use arn:aws:apigateway ARNs, not execute-api.
@@ -165,23 +165,23 @@ data "aws_iam_policy_document" "github_actions_permissions" {
     resources = var.lambda_execution_role_arns
   }
 
-    # PassRole: required specifically because creating/updating a
-    # Lambda function with an execution role requires explicit
-    # permission to hand that role to the Lambda SERVICE - this is
-    # separate from managing the role itself, above.
-    statement {
-        sid     = "PassLambdaExecutionRoles"
-        effect  = "Allow"
-        actions = [
-        "iam:PassRole"]
-        resources = var.lambda_execution_role_arns
+  # PassRole: required specifically because creating/updating a
+  # Lambda function with an execution role requires explicit
+  # permission to hand that role to the Lambda SERVICE - this is
+  # separate from managing the role itself, above.
+  statement {
+    sid    = "PassLambdaExecutionRoles"
+    effect = "Allow"
+    actions = [
+    "iam:PassRole"]
+    resources = var.lambda_execution_role_arns
 
-        condition {
-          test     = "StringEquals"
-          variable = "iam:PassedToService"
-          values = ["lambda.amazonaws.com"]
-        }
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["lambda.amazonaws.com"]
     }
+  }
 
   # Route 53: manage records in this one hosted zone only. The zone itself is
   # not managed by Terraform, so zone-level actions such as deleting it are
@@ -226,7 +226,7 @@ data "aws_iam_policy_document" "github_actions_permissions" {
 }
 
 resource "aws_iam_role_policy" "github_actions_permissions" {
-  name  = "github-actions-deploy-permissions"
+  name   = "github-actions-deploy-permissions"
   role   = aws_iam_role.github_actions.id
   policy = data.aws_iam_policy_document.github_actions_permissions.json
 }
@@ -241,7 +241,7 @@ resource "aws_iam_role_policy" "github_actions_permissions" {
 # ============================================================
 data "aws_iam_policy_document" "github_actions_plan_trust" {
   statement {
-    effect = "Allow"
+    effect  = "Allow"
     actions = ["sts:AssumeRoleWithWebIdentity"]
 
     principals {
@@ -260,17 +260,17 @@ data "aws_iam_policy_document" "github_actions_plan_trust" {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       # StringEquals with a list matches if ANY entry matches (logical OR).
-      values   = ["repo:${var.github_repo_immutable}:pull_request",
-                  "repo:${var.github_repo_immutable}:ref:refs/heads/${var.github_branch}",
+      values = ["repo:${var.github_repo_immutable}:pull_request",
+        "repo:${var.github_repo_immutable}:ref:refs/heads/${var.github_branch}",
       ]
     }
   }
 }
 
 resource "aws_iam_role" "github_actions_plan" {
-  name = "github-actions-cloud-resume-plan"
+  name               = "github-actions-cloud-resume-plan"
   assume_role_policy = data.aws_iam_policy_document.github_actions_plan_trust.json
-  tags = var.tags
+  tags               = var.tags
 }
 
 # AWS-managed, strictly read-only across the whole account. Broad
@@ -291,8 +291,8 @@ resource "aws_iam_role_policy_attachment" "github_actions_plan_read_only" {
 # this role can never overwrite or delete actual state.
 data "aws_iam_policy_document" "github_actions_plan_lock_access" {
   statement {
-    sid     = "StateLockFileAccess"
-    effect  = "Allow"
+    sid    = "StateLockFileAccess"
+    effect = "Allow"
     actions = [
       "s3:PutObject",
       "s3:DeleteObject",
@@ -302,7 +302,7 @@ data "aws_iam_policy_document" "github_actions_plan_lock_access" {
 }
 
 resource "aws_iam_role_policy" "github_actions_plan_lock_access" {
-  name = "github-actions-plan-lock-access"
+  name   = "github-actions-plan-lock-access"
   role   = aws_iam_role.github_actions_plan.id
   policy = data.aws_iam_policy_document.github_actions_plan_lock_access.json
 }

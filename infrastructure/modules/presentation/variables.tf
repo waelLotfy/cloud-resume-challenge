@@ -4,23 +4,23 @@
 
 #
 variable "bucket_name" {
-    description = "The name of the S3 bucket for static website assets."
-    type        = string
+  description = "The name of the S3 bucket for static website assets."
+  type        = string
 }
 
 variable "tags" {
-    description = "A map of tags to apply to resources."
-    type        = map(string)
-    default = {}
+  description = "A map of tags to apply to resources."
+  type        = map(string)
+  default     = {}
 }
 
 variable "domain_name" {
-    description = "The site's domain name, for example wael-amr.com. The www. version is added automatically."
-    type        = string
+  description = "The site's domain name, for example wael-amr.com. The www. version is added automatically."
+  type        = string
 }
 
 variable "hosted_zone_id" {
-    description = "ID of the existing Route 53 hosted zone for the domain."
-    type        = string
+  description = "ID of the existing Route 53 hosted zone for the domain."
+  type        = string
 }
 

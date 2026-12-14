@@ -6,9 +6,9 @@
 
 output "table_name" {
   description = "Name of the DynamoDB table storing the visitor count."
-  value = aws_dynamodb_table.visitor_count.name
+  value       = aws_dynamodb_table.visitor_count.name
 }
 output "table_arn" {
   description = "ARN of the DynamoDB table storing the visitor count."
-  value = aws_dynamodb_table.visitor_count.arn # It is needed for the granular IAM policies on your two Lambda functions — each function's policy will say "allow this action, but only on this specific table_arn," not "on any DynamoDB table."
+  value       = aws_dynamodb_table.visitor_count.arn # It is needed for the granular IAM policies on your two Lambda functions — each function's policy will say "allow this action, but only on this specific table_arn," not "on any DynamoDB table."
 }

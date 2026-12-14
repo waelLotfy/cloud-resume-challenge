@@ -5,8 +5,8 @@ variable "tags" {
 }
 
 #variable "github_repo" {
-  #description = "The GitHub repository in the format owner/name form, e.g., waelLotfy/cloud-resume-challenge-private"
-  #type        = string
+#description = "The GitHub repository in the format owner/name form, e.g., waelLotfy/cloud-resume-challenge-private"
+#type        = string
 #}
 
 variable "github_repo_immutable" {
@@ -52,8 +52,8 @@ variable "lambda_execution_role_arns" {
 }
 
 #variable "api_gateway_execution_arn" {
-  #description = "The ARN of the API Gateway execution role used for visitor count"
-  #type        = string
+#description = "The ARN of the API Gateway execution role used for visitor count"
+#type        = string
 #}
 
 variable "state_lock_key" {
@@ -63,9 +63,9 @@ variable "state_lock_key" {
 }
 
 variable "github_environment" {
-    description = "GitHub Environment whose jobs may assume the deploy role. Jobs that declare it receive an environment-based OIDC subject."
-    type        = string
-    default     = "prod"
+  description = "GitHub Environment whose jobs may assume the deploy role. Jobs that declare it receive an environment-based OIDC subject."
+  type        = string
+  default     = "prod"
 }
 
 variable "cloudfront_oac_arn" {

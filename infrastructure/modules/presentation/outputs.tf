@@ -16,19 +16,6 @@ output "bucket_id" {
   value = aws_s3_bucket.resume_site.id
 }
 
-# ---------------------------------------------------------
-# Expose the bucket's ARN (Amazon Resource Name).
-# This is the bucket's "full legal identity" in AWS.
-# Many AWS services require the ARN for permissions.
-# ---------------------------------------------------------
-#output "bucket_arn" {
-# Historical/general-purpose ARN output - kept for backward
-# compatibility with anything already referencing it.
-# NOTE: if this already serves the same purpose as
-# resume_bucket_arn below, keep only one - don't carry both.
-#  value = aws_s3_bucket.resume_site.arn
-#}
-
 # Consumed by the frontend CI/CD workflow: required by
 # `aws cloudfront create-invalidation --distribution-id ...`
 # to bust the cache after deploying new site files.
