@@ -50,7 +50,26 @@ resource "aws_s3_bucket_public_access_block" "resume_site_block" {
   # Do not allow this bucket to EVER become public.
   # This is the strongest protection — the bucket stays private forever.
   restrict_public_buckets = true
+}
 
+# Encrypt all objects at rest with S3-managed keys (already AWS's default).
+resource "aws_s3_bucket_server_side_encryption_configuration" "resume_site_encryption" {
+  bucket = aws_s3_bucket.resume_site.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+# The bucket owner owns every object; ACLs are disabled (already AWS's default).
+resource "aws_s3_bucket_ownership_controls" "resume_site_ownership" {
+  bucket = aws_s3_bucket.resume_site.id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
 }
 
 # Origin Access Control - lets Cloudfront authenticate to the private bucket S3
@@ -77,6 +96,18 @@ resource "aws_cloudfront_origin_access_control" "resume_oac" {
 # The CloudFront distribution itself
 # Global Content Delivery Network (CDN) to serve content over HTTPS from edge caches.
 # --------------------------------------------------------------------
+# AWS-managed cache policy: caches by URL only (no cookies, query strings or
+# headers) and supports gzip and Brotli compression.
+data "aws_cloudfront_cache_policy" "caching_optimized" {
+  name = "Managed-CachingOptimized"
+}
+
+# AWS-managed response headers policy: adds standard browser security headers,
+# such as HSTS, nosniff, frame and referrer settings. It includes no Content
+# Security Policy, so the site's API calls and styles are unaffected.
+data "aws_cloudfront_response_headers_policy" "security_headers" {
+  name = "Managed-SecurityHeadersPolicy"
+}
 resource "aws_cloudfront_distribution" "resume_cdn" {
 
   # The names the distribution answers to.
@@ -99,14 +130,10 @@ resource "aws_cloudfront_distribution" "resume_cdn" {
 
     viewer_protocol_policy = "redirect-to-https" # Redirect all HTTP requests to HTTPS for security.
 
-    # Forwarded values configuration for the cache behavior. This controls what query strings and cookies are forwarded to the origin (S3 bucket).
-    forwarded_values {
-      query_string = false # Do not forward query strings to the origin. This means that requests with query parameters will be treated the same as those without.
-      cookies {
-        forward = "none" # Do not forward cookies to the origin. This means that requests with cookies will be treated the same as those without.
-      }
-    }
-
+    # Use AWS-managed cache and security headers policies, with compression enabled.
+    cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
+    response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security_headers.id
+    compress                   = true
   }
 
 
@@ -137,28 +164,55 @@ resource "aws_cloudfront_distribution" "resume_cdn" {
 # --------------------------------------------------------------------
 # Bucket policy: allow ONLY this specific CloudFront distribution to read objects
 # --------------------------------------------------------------------
-resource "aws_s3_bucket_policy" "resume_site_cf_policy" {
-  bucket = aws_s3_bucket.resume_site.id # The bucket to which this policy applies (the S3 bucket we created earlier).
-  # The policy is defined in JSON format. It allows the CloudFront Origin Access Control (OAC) to perform the GetObject action on all objects in the bucket, effectively granting read access only to CloudFront while keeping the bucket private from all other principals.
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid    = "AllowCloudFrontServicePrincipal" # A unique identifier for this statement
-        Effect = "Allow"                           # Allow the following action
-        Principal = {
-          Service = "cloudfront.amazonaws.com" # The principal is the CloudFront service itself, which will be allowed to access the bucket
-        }
-        Action   = "s3:GetObject"                       # Allow the GetObject action (read access)
-        Resource = "${aws_s3_bucket.resume_site.arn}/*" # Apply this policy to all objects in the bucket
-        Condition = {
-          StringEquals = {
-            "AWS:SourceArn" = aws_cloudfront_distribution.resume_cdn.arn # Restrict access to requests originating from the specific CloudFront distribution we created
-          }
-        }
-      }
+data "aws_iam_policy_document" "resume_site_bucket_policy" {
+  # Allow CloudFront, and only this distribution, to read the site files.
+  statement {
+    sid       = "AllowCloudFrontServicePrincipal"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.resume_site.arn}/*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.resume_cdn.arn]
+    }
+  }
+
+  # Refuse any request to this bucket that is not sent over HTTPS.
+  statement {
+    sid     = "DenyInsecureTransport"
+    effect  = "Deny"
+    actions = ["s3:*"]
+    resources = [
+      aws_s3_bucket.resume_site.arn,
+      "${aws_s3_bucket.resume_site.arn}/*",
     ]
-  })
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "resume_site_cf_policy" {
+  bucket = aws_s3_bucket.resume_site.id
+  policy = data.aws_iam_policy_document.resume_site_bucket_policy.json
+
+  # Apply the public access block first, so a fresh build cannot hit an ordering race.
+  depends_on = [aws_s3_bucket_public_access_block.resume_site_block]
 }
 # ============================================================
 # Custom domain: certificate, validation, and DNS records.
