@@ -59,11 +59,16 @@ resource "aws_s3_bucket_public_access_block" "terraform_state_block" {
   restrict_public_buckets = true
 }
 
+# Bucket policy: grants the listed principals access to the state bucket.
 # IAM restriction - explicitly scope access to only the principals
 # that should ever read or write this state: your own IAM user/role,
 # and (once created) the GitHub Actions OIDC role. Anyone else in
 # the account, even with broad S3 permissions elsewhere, is denied
 # access to THIS specific bucket.
+# Note: within one account, an Allow here does not block other principals whose
+# own IAM policies already grant S3 access. Access control for this bucket rests
+# on the IAM policies of the principals, plus encryption, versioning and Block
+# Public Access.
 data "aws_iam_policy_document" "terraform_state_access" {
   statement {
     sid    = "AllowStateAccessToAuthorizedPrincipals"
