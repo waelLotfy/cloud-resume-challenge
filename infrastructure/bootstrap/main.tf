@@ -87,6 +87,28 @@ data "aws_iam_policy_document" "terraform_state_access" {
       identifiers = var.authorized_principal_arns # Your IAM user now; + the GitHub OIDC role once it exists
     }
   }
+
+  # Refuse any request that is not sent over HTTPS.
+  statement {
+    sid     = "DenyInsecureTransport"
+    effect  = "Deny"
+    actions = ["s3:*"]
+    resources = [
+      aws_s3_bucket.terraform_state.arn,
+      "${aws_s3_bucket.terraform_state.arn}/*",
+    ]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
 }
 
 resource "aws_s3_bucket_policy" "terraform_state_policy" {
