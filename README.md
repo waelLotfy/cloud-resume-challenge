@@ -8,7 +8,7 @@ A serverless resume platform on AWS built with Terraform, Python, GitHub Actions
 
 ## Technology Stack
 
-- **Presentation tier:** Amazon S3 (private bucket, Origin Access Control), Amazon CloudFront (HTTPS, `TLSv1.2_2021`, AWS-managed caching and security headers policies), AWS Certificate Manager (`us-east-1`), Amazon Route 53 (`A`/`AAAA` alias records).
+- **Presentation tier:** Amazon S3 (private bucket, Origin Access Control), Amazon CloudFront (HTTPS, `TLSv1.2_2021`, AWS-managed caching policy, custom CSP security headers policy, custom `404.html` error response), AWS Certificate Manager (`us-east-1`), Amazon Route 53 (`A`/`AAAA` alias records).
 - **Logic tier:** Amazon API Gateway (HTTP API v2, CORS, stage throttling, structured JSON access logs), AWS Lambda (Python 3.12 — separate read-only `get-visitor-count` and write-only `increment-visitor-count` functions with per-function least-privilege IAM roles).
 - **Data tier:** Amazon DynamoDB (`PAY_PER_REQUEST`, deletion protection enabled).
 - **Observability:** Amazon CloudWatch Logs (14-day retention on all three log groups; no visitor IP addresses or user agents logged).
