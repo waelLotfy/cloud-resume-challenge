@@ -37,7 +37,7 @@ resource "aws_iam_openid_connect_provider" "github" {
 # ============================================================
 # Trust policy: WHO can assume this role. Restricted to tokens
 # whose claims prove they came from this exact repository and
-# branch - not "any GitHub Actions workflow anywhere."
+# the configured GitHub Environment - not any workflow or branch.
 # ============================================================
 data "aws_iam_policy_document" "github_actions_trust" {
   statement {
@@ -56,10 +56,8 @@ data "aws_iam_policy_document" "github_actions_trust" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # The subject claim - restricts this role to ONLY this repo,
-    # and ONLY the main branch. StringLike (not StringEquals) allows
-    # the wildcard-free exact match here, but also supports patterns
-    # like pull_request events if extended later.
+    # The subject claim - exact StringEquals match on the immutable
+    # repository identity and the prod GitHub Environment.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"

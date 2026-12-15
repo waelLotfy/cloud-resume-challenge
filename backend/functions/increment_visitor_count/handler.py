@@ -1,14 +1,8 @@
 """
-
-This function is intended to back an API Gateway route in the logic tier
-(infrastructure/modules/logic) and update a DynamoDB table in the
-data tier (infrastructure/modules/data).
-Tracked by: TBD (see docs/traceability/README.md)
+This function backs the POST /visitorCount/increment API Gateway route in the
+logic tier (infrastructure/modules/logic) and updates the DynamoDB table in
+the data tier (infrastructure/modules/data).
 """
-
-#from __future__ import annotations
-
-#from typing import Any
 
 # ============================================================
 # Lambda: IncrementVisitorCount (write-only)
@@ -42,7 +36,8 @@ RESPONSE_HEADERS = {
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
 }
- # Test deployment workflow
+
+
 def lambda_handler(event, context):
     try:
         # UpdateItem with an ADD expression increments the value

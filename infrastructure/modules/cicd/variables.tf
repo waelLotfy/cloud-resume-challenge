@@ -4,11 +4,6 @@ variable "tags" {
   default     = {}
 }
 
-#variable "github_repo" {
-#description = "The GitHub repository in the format owner/name form, e.g., waelLotfy/cloud-resume-challenge-private"
-#type        = string
-#}
-
 variable "github_repo_immutable" {
   description = "Immutable-ID form of the repository (owner@ownerId/name@repoId) used in OIDC subject claims when the repo's sub claim uses immutable IDs"
   type        = string
@@ -50,11 +45,6 @@ variable "lambda_execution_role_arns" {
   description = "The ARNs of the Lambda execution roles used for visitor count"
   type        = list(string)
 }
-
-#variable "api_gateway_execution_arn" {
-#description = "The ARN of the API Gateway execution role used for visitor count"
-#type        = string
-#}
 
 variable "state_lock_key" {
   description = "Object key of the Terraform state lock file, used to scope the plan role's write access to exactly that one object."
