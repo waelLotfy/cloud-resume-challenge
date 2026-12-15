@@ -77,6 +77,27 @@ data "aws_iam_policy_document" "lambda_trust_policy" {
 
 
 # ============================================================
+# CloudWatch log groups (14-day retention)
+# ============================================================
+resource "aws_cloudwatch_log_group" "get_visitor_count" {
+  name              = "/aws/lambda/get-visitor-count"
+  retention_in_days = 14
+  tags              = var.tags
+}
+
+resource "aws_cloudwatch_log_group" "increment_visitor_count" {
+  name              = "/aws/lambda/increment-visitor-count"
+  retention_in_days = 14
+  tags              = var.tags
+}
+
+resource "aws_cloudwatch_log_group" "api_access_logs" {
+  name              = "/aws/apigateway/visitor-count-api"
+  retention_in_days = 14
+  tags              = var.tags
+}
+
+# ============================================================
 # GetVisitorCount - IAM role and its READ-ONLY permissions
 # ============================================================
 resource "aws_iam_role" "get_visitor_count_role" {
@@ -100,10 +121,21 @@ resource "aws_iam_role_policy" "get_visitor_count_policy" {
   policy = data.aws_iam_policy_document.get_visitor_count_permissions.json # The JSON policy document.
 }
 
-# Baseline CloudWatch logging permission (AWS-managed, logging-only scope)
-resource "aws_iam_role_policy_attachment" "get_visitor_count_logs" {
-  role       = aws_iam_role.get_visitor_count_role.name # The IAM role used by the Lambda function.
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+# Scoped CloudWatch logging permission: allow writing streams/events ONLY
+# to this function's declared log group (no wildcard resource, no CreateLogGroup).
+data "aws_iam_policy_document" "get_visitor_count_logs" {
+  statement {
+    sid       = "WriteOwnLambdaLogs"
+    effect    = "Allow"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.get_visitor_count.arn}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "get_visitor_count_logs" {
+  name   = "get-visitor-count-cloudwatch-logs"
+  role   = aws_iam_role.get_visitor_count_role.id
+  policy = data.aws_iam_policy_document.get_visitor_count_logs.json
 }
 
 # ============================================================
@@ -129,10 +161,21 @@ resource "aws_iam_role_policy" "increment_visitor_count_policy" {
   policy = data.aws_iam_policy_document.increment_visitor_count_permissions.json # The JSON policy document.
 }
 
-# Baseline CloudWatch logging permission (AWS-managed, logging-only scope)
-resource "aws_iam_role_policy_attachment" "increment_visitor_count_logs" {
-  role       = aws_iam_role.increment_visitor_count_role.name # The IAM role used by the Lambda function.
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+# Scoped CloudWatch logging permission: allow writing streams/events ONLY
+# to this function's declared log group (no wildcard resource, no CreateLogGroup).
+data "aws_iam_policy_document" "increment_visitor_count_logs" {
+  statement {
+    sid       = "WriteOwnLambdaLogs"
+    effect    = "Allow"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.increment_visitor_count.arn}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "increment_visitor_count_logs" {
+  name   = "increment-visitor-count-cloudwatch-logs"
+  role   = aws_iam_role.increment_visitor_count_role.id
+  policy = data.aws_iam_policy_document.increment_visitor_count_logs.json
 }
 
 # ============================================================
@@ -255,6 +298,22 @@ resource "aws_apigatewayv2_stage" "default" {
     throttling_rate_limit  = 10 # steady-state requests per second
     throttling_burst_limit = 20 # short-term burst allowance
   }
+
+  # Structured JSON access logs (no visitor IP addresses or user agents).
+  access_log_settings {
+    destination_arn = aws_cloudwatch_log_group.api_access_logs.arn
+    format = jsonencode({
+      requestId               = "$context.requestId"
+      requestTime             = "$context.requestTime"
+      httpMethod              = "$context.httpMethod"
+      routeKey                = "$context.routeKey"
+      status                  = "$context.status"
+      responseLength          = "$context.responseLength"
+      responseLatency         = "$context.responseLatency"
+      integrationErrorMessage = "$context.integrationErrorMessage"
+    })
+  }
+
   tags = var.tags
 }
 
