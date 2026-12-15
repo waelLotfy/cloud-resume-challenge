@@ -91,7 +91,7 @@ jobs:
           esac
 
       - name: Verify Lambda packages were built
-        if : steps.plan.outputs.has_changes == 'true'
+        if: steps.plan.outputs.has_changes == 'true'
         run: |
           # List the zips Terraform built during planning; fail if there are none.
           zips=$(find ../../../backend -name '*.zip')
