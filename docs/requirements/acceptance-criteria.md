@@ -32,7 +32,7 @@ Only requirements with non-trivial or ambiguous verification get an entry here. 
 - **Requirement:** [FR5](./functional-requirements.md#fr5-https-for-the-static-website)
 - **Criterion:** Browser shows a valid TLS certificate for the custom domain
 - **Verification:** Manual inspection
-- **Test Reference:** Manual inspection (pending manual evidence)
+- **Test Reference:** Manual inspection (verified 2026-12-15: valid ACM certificate for `wael-amr.com`, issued by `Amazon RSA 2048 S20`, valid 2026-12-08 to 2027-06-25)
 
 ### AC-FR7-1: Custom domain resolves to CloudFront
 - **Requirement:** [FR7](./functional-requirements.md#fr7-custom-dns-domain-name)
@@ -98,7 +98,7 @@ Only requirements with non-trivial or ambiguous verification get an entry here. 
 - **Requirement:** [NFR2](./non-functional-requirements.md#nfr2-free-tier-cost-constraint)
 - **Criterion:** AWS Cost Explorer shows $0 or near-$0 charges after 1 week of testing
 - **Verification:** Manual inspection
-- **Test Reference:** Manual inspection (pending manual evidence)
+- **Test Reference:** Manual inspection (verified 2026-12-15: 7-day AWS Cost Explorer total $19.55 attributable to one-time Route 53 domain registration; ongoing serverless runtime services within Free Tier)
 
 ### AC-NFR6-1: Backend deploy is approved and verified
 - **Requirement:** [NFR6](./non-functional-requirements.md#nfr6-gated-cicd-auto-deploy)
@@ -120,7 +120,7 @@ Only requirements with non-trivial or ambiguous verification get an entry here. 
 |----|-------------|-----------|---------------|-----------------|
 | [AC-FR4-1](#ac-fr4-1-public-site-returns-resume) | [FR1](./functional-requirements.md#fr1-public-resume-access), [FR4](./functional-requirements.md#fr4-static-website-hosting-on-s3) | Public HTTPS site returns 200; direct S3 returns 403 | E2E test | `tests/e2e/test_site_availability.py` |
 | [AC-FR5-1](#ac-fr5-1-http-redirects-to-https) | [FR5](./functional-requirements.md#fr5-https-for-the-static-website) | HTTP returns 301 redirect to HTTPS | E2E test | `tests/e2e/test_https_redirect.py` |
-| [AC-FR5-2](#ac-fr5-2-valid-tls-certificate) | [FR5](./functional-requirements.md#fr5-https-for-the-static-website) | Valid TLS certificate shown | Manual inspection | Manual inspection (pending manual evidence) |
+| [AC-FR5-2](#ac-fr5-2-valid-tls-certificate) | [FR5](./functional-requirements.md#fr5-https-for-the-static-website) | Valid TLS certificate shown | Manual inspection | Manual inspection (verified 2026-12-15: `Amazon RSA 2048 S20`, valid until 2027-06-25) |
 | [AC-FR7-1](#ac-fr7-1-custom-domain-resolves-to-cloudfront) | [FR7](./functional-requirements.md#fr7-custom-dns-domain-name) | Custom domain resolves via DNS | E2E test | `tests/e2e/test_dns_resolution.py` |
 | [AC-FR8-1](#ac-fr8-1-custom-domain-served-via-cloudfront) | [FR6](./functional-requirements.md#fr6-cloudfront-cdn-distribution), [FR8](./functional-requirements.md#fr8-domain-pointed-to-cloudfront) | Domain served via CloudFront headers | E2E test | `tests/e2e/test_cloudfront_routing.py` |
 | [AC-FR10-1](#ac-fr10-1-visitor-counter-displays-on-load) | [FR10](./functional-requirements.md#fr10-visitor-counter-display) | Counter shows number on load | E2E test | `tests/e2e/test_visitor_counter_display.py` |
@@ -131,7 +131,7 @@ Only requirements with non-trivial or ambiguous verification get an entry here. 
 | [AC-FR23-1](#ac-fr23-1-frontend-cicd-pipeline-succeeds) | [FR23](./functional-requirements.md#fr23-cicd-for-frontend-code) | Frontend CI/CD pipeline succeeds | Pipeline/CI validation | `.github/workflows/frontend-deploy.yml` |
 | [AC-FR24-1](#ac-fr24-1-cloudfront-cache-invalidation-triggered) | [FR24](./functional-requirements.md#fr24-automatic-cloudfront-cache-invalidation) | Cache invalidation call succeeds | Pipeline/CI validation | `.github/workflows/frontend-deploy.yml` |
 | [AC-FR25-1](#ac-fr25-1-lambda-and-api-gateway-logging-configured-in-cloudwatch) | [FR25](./functional-requirements.md#fr25-logging-to-cloudwatch) | Log groups, retention, and API access logs declared | Inspection | Inspection (`infrastructure/modules/logic/main.tf`, `infrastructure/environments/prod/imports.tf`) |
-| [AC-NFR2-1](#ac-nfr2-1-free-tier-cost-maintained) | [NFR2](./non-functional-requirements.md#nfr2-free-tier-cost-constraint) | $0/near-$0 cost after 1 week | Manual inspection | Manual inspection (pending manual evidence) |
+| [AC-NFR2-1](#ac-nfr2-1-free-tier-cost-maintained) | [NFR2](./non-functional-requirements.md#nfr2-free-tier-cost-constraint) | $0/near-$0 cost after 1 week | Manual inspection | Manual inspection (verified 2026-12-15: $19.55 7-day total from one-time domain registration; runtime services within Free Tier) |
 | [AC-NFR6-1](#ac-nfr6-1-backend-deploy-is-approved-and-verified) | [NFR6](./non-functional-requirements.md#nfr6-gated-cicd-auto-deploy) | Backend deployment is approved and verified | Pipeline/CI validation | `.github/workflows/backend-deploy.yml` |
 | [AC-NFR6-2](#ac-nfr6-2-frontend-deploys-automatically-and-is-verified) | [NFR6](./non-functional-requirements.md#nfr6-gated-cicd-auto-deploy) | Frontend deployment is automatic and verified | Pipeline/CI validation | `.github/workflows/frontend-deploy.yml` |
 
