@@ -10,8 +10,12 @@ the data tier (infrastructure/modules/data).
 # Permissions: this function's IAM role allows ONLY dynamodb:UpdateItem
 # ============================================================
 import json
+import logging
 import os
 import boto3
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
 
 # boto3.resource("dynamodb") gives a higher-level, more Pythonic
 # interface than boto3.client("dynamodb") - we work with a Table
@@ -68,8 +72,8 @@ def lambda_handler(event, context):
             "body": json.dumps({"visitorCount": new_count}),
         }
 
-    except Exception as e:
-        print(f"Error incrementing visitor count: {e}")
+    except Exception:
+        logger.exception("Error incrementing visitor count")
         return {
             "statusCode": 500,
             "headers": RESPONSE_HEADERS,

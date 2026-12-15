@@ -10,8 +10,12 @@ data tier (infrastructure/modules/data).
 # Permissions: this function's IAM role allows ONLY dynamodb:GetItem
 # ============================================================
 import json
+import logging
 import os
 import boto3
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
 
 # boto3.resource("dynamodb") gives a higher-level, more Pythonic
 # interface than boto3.client("dynamodb") - we work with a Table
@@ -58,12 +62,11 @@ def lambda_handler(event, context):
             "headers": RESPONSE_HEADERS, # Include RESPONSE headers
             "body": json.dumps({"visitorCount": visitor_count}), # Return the visitor count as JSON
         }
-    except Exception as e:
+    except Exception:
         # Anything unexpected (permissions issue, malformed data, etc.)
-        # gets logged automatically to CloudWatch (print() output shows
-        # up there), and we return a generic 500 rather than leaking
-        # internal error details to the browser.
-        print(f"Error getting visitor count: {e}")
+        # gets logged via Python's logging module to CloudWatch, and we
+        # return a generic 500 rather than leaking internal error details.
+        logger.exception("Error getting visitor count")
         return {
             "statusCode": 500,
             "headers": RESPONSE_HEADERS,

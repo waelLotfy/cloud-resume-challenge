@@ -24,3 +24,8 @@ variable "hosted_zone_id" {
   type        = string
 }
 
+variable "api_endpoint" {
+  description = "Base HTTPS URL of the backend HTTP API, permitted in the CloudFront Content-Security-Policy connect-src directive."
+  type        = string
+}
+
