@@ -64,4 +64,9 @@ module "cicd" {
   aws_region         = var.aws_region
   tags               = var.tags
   hosted_zone_id     = var.hosted_zone_id
+  cloudwatch_log_group_names = [
+    "/aws/lambda/${module.logic.get_visitor_count_function_name}",
+    "/aws/lambda/${module.logic.increment_visitor_count_function_name}",
+    "/aws/apigateway/visitor-count-api",
+  ]
 }

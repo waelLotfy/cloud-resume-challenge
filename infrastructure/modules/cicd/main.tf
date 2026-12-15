@@ -7,8 +7,19 @@ terraform {
   }
 }
 
-# Used to build ACM certificate ARNs. The account ID comes from the credentials in use.
+# Used to build ACM certificate and CloudWatch log group ARNs.
 data "aws_caller_identity" "current" {}
+
+locals {
+  # Include both the bare log-group ARN (required by TagResource / UntagResource /
+  # ListTagsForResource) and the :* suffix form (evaluated by log-group lifecycle actions).
+  cloudwatch_log_group_arns = flatten([
+    for name in var.cloudwatch_log_group_names : [
+      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${name}",
+      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:${name}:*",
+    ]
+  ])
+}
 # ============================================================
 # Fetch GitHub's current TLS certificate thumbprint - required
 # by AWS to verify that OIDC tokens are genuinely signed by
@@ -219,6 +230,44 @@ data "aws_iam_policy_document" "github_actions_permissions" {
     sid       = "RequestAndListCertificates"
     effect    = "Allow"
     actions   = ["acm:RequestCertificate", "acm:ListCertificates"]
+    resources = ["*"]
+  }
+
+  # CloudWatch Logs: lifecycle, retention, and tagging scoped strictly to the
+  # three project log groups (two Lambda functions + API Gateway access logs).
+  statement {
+    sid    = "ManageCloudWatchLogGroups"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:DeleteLogGroup",
+      "logs:PutRetentionPolicy",
+      "logs:DeleteRetentionPolicy",
+      "logs:TagResource",
+      "logs:UntagResource",
+      "logs:ListTagsForResource",
+      "logs:ListTagsLogGroup",
+    ]
+    resources = local.cloudwatch_log_group_arns
+  }
+
+  # CloudWatch Logs: account-wide log delivery, resource policy, and describe
+  # actions required by API Gateway HTTP API access logging and Terraform
+  # log-group lookups. Per AWS IAM Service Authorization Reference, none of
+  # these actions support single-log-group ARN scoping.
+  statement {
+    sid    = "ManageApiGatewayLogDelivery"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogDelivery",
+      "logs:GetLogDelivery",
+      "logs:UpdateLogDelivery",
+      "logs:DeleteLogDelivery",
+      "logs:ListLogDeliveries",
+      "logs:PutResourcePolicy",
+      "logs:DescribeResourcePolicies",
+      "logs:DescribeLogGroups",
+    ]
     resources = ["*"]
   }
 }

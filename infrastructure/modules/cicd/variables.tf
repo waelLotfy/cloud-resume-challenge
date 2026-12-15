@@ -74,3 +74,8 @@ variable "hosted_zone_id" {
   description = "ID of the Route 53 hosted zone for the site's domain. Scopes the Terraform deploy role's DNS permissions to this one zone."
   type        = string
 }
+
+variable "cloudwatch_log_group_names" {
+  description = "Names of the CloudWatch log groups the Terraform deploy role may manage (the two Lambda log groups and the API Gateway access log group)."
+  type        = list(string)
+}
