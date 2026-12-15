@@ -1,6 +1,6 @@
 # ============================================================
 # Runs `terraform plan` on every pull request that touches
-# infrastructure/, and posts the result as a PR comment.
+# infrastructure/ or backend/, and posts the result as a PR comment.
 #
 # SECURITY: this workflow assumes the PLAN-ONLY role, never the
 # deploy role. PR code is untrusted - the plan role is strictly
@@ -15,14 +15,15 @@ on:
   pull_request:
     paths:
       - "infrastructure/**"
+      - "backend/**"
 
 permissions:
-  id-token: write # Required to request the OIDC token from GitHub
-  contents: read  # Required for actions/checkout
+  id-token: write      # Required to request the OIDC token from GitHub
+  contents: read       # Required for actions/checkout
   pull-requests: write # Required to post the plan as a PR comment
 
 env:
-  TF_INPUT: "0"   # never prompt; a missing variable fails fast with a clear error instead of hanging
+  TF_INPUT: "0" # Never prompt; a missing variable fails fast with a clear error instead of hanging
 
 jobs:
   plan:
@@ -40,9 +41,10 @@ jobs:
         uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "1.16.2"
+          terraform_wrapper: false
 
       - name: Authenticate to AWS via OIDC (plan-only role)
-        id: auth # id lets the report step below check THIS step's outcome
+        id: auth
         uses: aws-actions/configure-aws-credentials@v6.3.0
         with:
           # The PLAN role, not the Deploy role - read-only, trusted
@@ -50,21 +52,17 @@ jobs:
           role-to-assume: arn:aws:iam::130165494991:role/github-actions-cloud-resume-plan
           aws-region: eu-central-1
 
-        # If authentication itself fails, this step reports it on the
-        # PR. Without this, an auth failure would show only as a red X
-        # on the workflow with no comment at all.
       - name: Report authentication failure
-        # failure() is required so the step still runs after a failure;
-        # the second condition limits it to a failure of the auth step itself.
         if: failure() && steps.auth.outcome == 'failure'
         uses: peter-evans/create-or-update-comment@v5.0.0
         with:
           issue-number: ${{ github.event.pull_request.number }}
           body: |
             #### Terraform Plan - Authentication Failed
-                  AWS authentication failed before `terraform plan` could run.
-                  See the workflow run for details:
-                  ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            AWS authentication failed before `terraform plan` could run.
+            See the workflow run for details:
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
       - name: Terraform Init
         id: init
@@ -77,32 +75,84 @@ jobs:
           issue-number: ${{ github.event.pull_request.number }}
           body: |
             #### Terraform Plan - Init Failed
-                        `terraform init` failed before planning could run.
-                        See the workflow run for details:
-                        ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-        # continue-on-error lets us still reach the comment step below
-        # even if the plan itself fails - we WANT that failure reported
-        # on the PR with real diagnostic detail, not just a red X.
+            `terraform init` failed before planning could run.
+            See the workflow run for details:
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+      # continue-on-error lets us post the full stdout/stderr diagnostic
+      # comment on the PR even when the plan fails; the final step fails
+      # the job afterwards.
       - name: Terraform Plan
         id: plan
-        run: terraform plan -no-color -out=tfplan
         continue-on-error: true
+        run: |
+          code=0
+          terraform plan -no-color -out=tfplan > plan.stdout.txt 2> plan.stderr.txt || code=$?
+          cat plan.stdout.txt
+          cat plan.stderr.txt >&2
+          echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+          exit "$code"
 
-      # Posts stdout, stderr, AND the exit code - Terraform errors
-      # are frequently written to stderr, which a stdout-only
-      # comment would miss entirely.
-      #
-      # A dedicated comment action (not inline github-script)
-      # means the raw plan text is passed as a plain string
-      # parameter, never interpolated into executable JavaScript -
-      # this closes the injection risk a template-literal approach
-      # would otherwise have against untrusted PR-controlled output.
+      # Build the PR comment in a file so untrusted plan output is never
+      # interpolated into shell or script source, and cap total length
+      # around 60,000 characters (GitHub's comment limit is 65,536).
+      - name: Build PR comment
+        env:
+          PLAN_EXITCODE: ${{ steps.plan.outputs.exitcode }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          MAX_TOTAL = 60000
+          exitcode = os.environ.get("PLAN_EXITCODE", "unknown")
+          stdout_path = Path("plan.stdout.txt")
+          stderr_path = Path("plan.stderr.txt")
+          stdout = stdout_path.read_text(encoding="utf-8", errors="replace").strip() if stdout_path.exists() else ""
+          stderr = stderr_path.read_text(encoding="utf-8", errors="replace").strip() if stderr_path.exists() else ""
+
+          header = f"#### Terraform Plan Result (exit code: {exitcode})\n\n"
+          overhead = len(header) + 200
+          budget = max(0, MAX_TOTAL - overhead)
+
+          if len(stdout) + len(stderr) <= budget:
+              stdout_limit = len(stdout)
+              stderr_limit = len(stderr)
+          else:
+              stderr_limit = min(len(stderr), max(budget // 4, budget - len(stdout)))
+              stdout_limit = max(0, budget - stderr_limit)
+
+          def format_section(title: str, body: str, limit: int) -> str:
+              if not body:
+                  return f"**{title}:** _(empty)_\n\n"
+              if len(body) > limit:
+                  suffix = "\n... (truncated)"
+                  body = body[: max(0, limit - len(suffix))] + suffix
+              return f"**{title}:**\n```\n{body}\n```\n\n"
+
+          comment = (
+              header
+              + format_section("stdout", stdout, stdout_limit)
+              + format_section("stderr", stderr, stderr_limit)
+          )
+          if len(comment) > MAX_TOTAL:
+              suffix = "\n... (truncated)\n"
+              comment = comment[: MAX_TOTAL - len(suffix)] + suffix
+
+          Path("plan-comment.md").write_text(comment, encoding="utf-8")
+          PY
+
       - name: Post plan result as PR comment
         uses: peter-evans/create-or-update-comment@v5.0.0
         with:
           issue-number: ${{ github.event.pull_request.number }}
-          body: |
-            #### Terraform Plan Result (exit code: ${{ steps.plan.outputs.exitcode }})
+          body-path: infrastructure/environments/prod/plan-comment.md
 
-            **stdout:**
+      - name: Fail if Terraform plan failed
+        if: steps.plan.outcome == 'failure'
+        env:
+          PLAN_EXITCODE: ${{ steps.plan.outputs.exitcode }}
+        run: |
+          echo "::error::Terraform plan failed (exit code: $PLAN_EXITCODE). See the PR comment for details."
+          exit 1
