@@ -127,6 +127,23 @@ data "aws_iam_policy_document" "github_actions_permissions" {
     resources = [var.cloudfront_distribution_arn, var.cloudfront_oac_arn]
   }
 
+  # CloudFront response headers policies: AWS CloudFront does not support
+  # resource-level ARN scoping on ResponseHeadersPolicy API actions, so only
+  # these six specific actions are granted on "*".
+  statement {
+    sid    = "ManageCloudFrontResponseHeadersPolicies"
+    effect = "Allow"
+    actions = [
+      "cloudfront:CreateResponseHeadersPolicy",
+      "cloudfront:DeleteResponseHeadersPolicy",
+      "cloudfront:GetResponseHeadersPolicy",
+      "cloudfront:GetResponseHeadersPolicyConfig",
+      "cloudfront:ListResponseHeadersPolicies",
+      "cloudfront:UpdateResponseHeadersPolicy",
+    ]
+    resources = ["*"]
+  }
+
   # DynamoDB table management.
   statement {
     sid    = "DynamoDBTableAccess"

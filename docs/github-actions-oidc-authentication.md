@@ -138,6 +138,7 @@ and the approval gate in front of the role.
 | `StateBucketAccess` | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket` | The Terraform state bucket and its objects |
 | `ResumeBucketAccess` | `s3:*` | The site bucket and its objects |
 | `CloudFrontAccess` | `cloudfront:*` | The site's CloudFront distribution and its origin access control |
+| `ManageCloudFrontResponseHeadersPolicies` | `cloudfront:CreateResponseHeadersPolicy`, `cloudfront:DeleteResponseHeadersPolicy`, `cloudfront:GetResponseHeadersPolicy`, `cloudfront:GetResponseHeadersPolicyConfig`, `cloudfront:ListResponseHeadersPolicies`, `cloudfront:UpdateResponseHeadersPolicy` | All resources; AWS CloudFront does not support single-policy ARN scoping on ResponseHeadersPolicy actions |
 | `DynamoDBTableAccess` | `dynamodb:*` | The visitor-count table |
 | `LambdaFunctionAccess` | `lambda:*` | The two Lambda functions |
 | `APIGatewayAccess` | `apigateway:*` | The API, everything beneath it, and API Gateway tags in the region |
