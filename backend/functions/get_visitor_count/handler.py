@@ -1,13 +1,8 @@
 """
-This function is intended to back an API Gateway route in the logic tier
-(infrastructure/modules/logic) and read a DynamoDB table in the
+This function backs the GET /visitorCount API Gateway route in the logic tier
+(infrastructure/modules/logic) and reads the DynamoDB table in the
 data tier (infrastructure/modules/data).
-Tracked by: TBD (see docs/traceability/README.md)
 """
-
-#from __future__ import annotations
-
-#from typing import Any
 
 # ============================================================
 # Lambda: GetVisitorCount (read-only)
@@ -21,13 +16,13 @@ import boto3
 # boto3.resource("dynamodb") gives a higher-level, more Pythonic
 # interface than boto3.client("dynamodb") - we work with a Table
 # object instead of raw low-level API calls.
-dynamoDB = boto3.resource("dynamodb") # Create a DynamoDB resource object
+dynamodb = boto3.resource("dynamodb")  # Create a DynamoDB resource object
 
 # The table name is NOT hardcoded. It comes from an environment
 # variable set on the Lambda function itself (in Terraform), so
 # the same code works unchanged across environments (prod/dev/etc).
-TABLE_NAME = os.environ["TABLE_NAME"] # Get the table name from the environment variable
-table = dynamoDB.Table(TABLE_NAME) # Get the DynamoDB table object
+TABLE_NAME = os.environ["TABLE_NAME"]  # Get the table name from the environment variable
+table = dynamodb.Table(TABLE_NAME)  # Get the DynamoDB table object
 
 # Headers returned with every response (success or error).
 # CORS is configured on the API itself (Terraform, modules/logic), which adds
@@ -40,7 +35,8 @@ RESPONSE_HEADERS = {
     "Content-Type": "application/json", # Set the content type to JSON
     "Cache-Control": "no-store", # Do not cache the response
 }
- # Test deployment workflow
+
+
 def lambda_handler(event, context):
     try:
         # GetItem fetches exactly one item by its key.

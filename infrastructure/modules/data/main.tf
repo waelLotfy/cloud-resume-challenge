@@ -10,9 +10,10 @@
 
 # DynamoDB table for storing visitor count
 resource "aws_dynamodb_table" "visitor_count" {
-  name         = var.table_name
-  billing_mode = var.billing_mode
-  hash_key     = "id"
+  name                        = var.table_name
+  billing_mode                = var.billing_mode
+  hash_key                    = "id"
+  deletion_protection_enabled = true
 
   attribute {
     name = "id"

@@ -1,7 +1,7 @@
-# Example tfvars file for the "prod" environment.
-# Copy to terraform.tfvars (which is gitignored) and fill in real values.
-#
-# Placeholder scaffold — populate once requirements/architecture are final.
+# Example local-only overrides for the "prod" environment.
+# Copy to terraform.tfvars (gitignored) when running Terraform locally with an
+# AWS CLI / SSO profile. In CI, aws_profile stays null and ambient OIDC
+# credentials are used instead.
+# All shared prod settings live in prod.auto.tfvars.
 
-# aws_region  = "<TBD>"
-# domain_name = "<TBD>"
+aws_profile = "<your-aws-sso-profile>"

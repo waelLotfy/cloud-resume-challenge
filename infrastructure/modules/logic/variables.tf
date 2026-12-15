@@ -1,9 +1,5 @@
 # Input variables for the logic module (API Gateway, Lambda, IAM).
-#
-# Placeholder scaffold — populate once requirements/architecture are final.
 
-# TODO: variable "function_name" { type = string }
-# TODO: variable "lambda_source_dir" { type = string }
 variable "table_name" {
   description = "Name of the DynamoDB table, passed to both Lambdas as an environment variable."
   type        = string

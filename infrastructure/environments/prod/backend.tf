@@ -7,8 +7,7 @@ terraform {
     bucket = "wael-crc-terraform-state"
     key    = "prod/terraform.tfstate" # Path within the bucket for this environment's state
     region = "eu-central-1"
-    #profile        = "cloud-resume"   # Backend blocks can't use variables - must be hardcoded here
-    # profile intentionally omitted here - supplied separately at
+    # profile is intentionally omitted here - supplied separately at
     # `terraform init` time, since it differs between local use
     # (a named AWS CLI profile) and CI (ambient OIDC credentials,
     # no profile at all).

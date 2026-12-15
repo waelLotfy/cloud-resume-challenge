@@ -1,12 +1,10 @@
-# Example tfvars file for the "prod" environment.
-# Copy to terraform.tfvars (which is gitignored) and fill in real values.
-#
-
+# Committed, non-secret variable values for the "prod" environment.
+# Loaded automatically by Terraform; local-only overrides (such as aws_profile)
+# belong in terraform.tfvars, which is gitignored.
 
 aws_region = "eu-central-1" # Frankfurt region
 
 bucket_name = "wael-cloud-resume-2026"
-# domain_name = "<TBD>"
 
 tags = {
   Project     = "cloud-resume-challenge"

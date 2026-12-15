@@ -140,10 +140,12 @@ resource "aws_iam_role_policy_attachment" "increment_visitor_count_logs" {
 # ============================================================
 
 resource "aws_lambda_function" "get_visitor_count" {
-  function_name    = "get-visitor-count"                                         # The real AWS name of the Lambda function to create. This is the name that will appear in the AWS console.
-  role             = aws_iam_role.get_visitor_count_role.arn                     # The IAM role that this Lambda function will assume when it runs. Its scoped, read-only permissions are defined above.
-  handler          = "handler.lambda_handler"                                    # The entry point for the Lambda function/file AWS should call. This is the name of the Python file (without .py) and the function within that file.
-  runtime          = "python3.12"                                                # The Python runtime version to use for this Lambda function.
+  function_name    = "get-visitor-count"                     # The real AWS name of the Lambda function to create. This is the name that will appear in the AWS console.
+  role             = aws_iam_role.get_visitor_count_role.arn # The IAM role that this Lambda function will assume when it runs. Its scoped, read-only permissions are defined above.
+  handler          = "handler.lambda_handler"                # The entry point for the Lambda function/file AWS should call. This is the name of the Python file (without .py) and the function within that file.
+  runtime          = "python3.12"                            # The Python runtime version to use for this Lambda function.
+  timeout          = 10
+  memory_size      = 128
   filename         = data.archive_file.get_visitor_count_zip.output_path         # The path to the zip file containing the Lambda function's code to deploy, built by the archive_file data source above.
   source_code_hash = data.archive_file.get_visitor_count_zip.output_base64sha256 # The SHA256 hash of the zip file, used by Terraform to detect code changes and trigger updates.
 
@@ -158,8 +160,10 @@ resource "aws_lambda_function" "get_visitor_count" {
 resource "aws_lambda_function" "increment_visitor_count" {
   function_name    = "increment-visitor-count" # The real AWS name of the Lambda function to create. This is the name that will appear in the AWS console.
   role             = aws_iam_role.increment_visitor_count_role.arn
-  handler          = "handler.lambda_handler"                                          # The entry point for the Lambda function/file AWS should call. This is the name of the Python file (without .py) and the function within that file.
-  runtime          = "python3.12"                                                      # The Python runtime version to use for this Lambda function.
+  handler          = "handler.lambda_handler" # The entry point for the Lambda function/file AWS should call. This is the name of the Python file (without .py) and the function within that file.
+  runtime          = "python3.12"             # The Python runtime version to use for this Lambda function.
+  timeout          = 10
+  memory_size      = 128
   filename         = data.archive_file.increment_visitor_count_zip.output_path         # The path to the zip file containing the Lambda function's code to deploy, built by the archive_file data source above.
   source_code_hash = data.archive_file.increment_visitor_count_zip.output_base64sha256 # The SHA256 hash of the zip file, used by Terraform to detect code changes and trigger updates.
 
@@ -265,16 +269,15 @@ resource "aws_lambda_permission" "allow_apigw_get_visitor_count" {
   action        = "lambda:InvokeFunction"                             # The action being allowed: invoking the Lambda function.
   function_name = aws_lambda_function.get_visitor_count.function_name # The Lambda function to which this permission applies.
   principal     = "apigateway.amazonaws.com"                          # The principal (who is allowed(trusted) to invoke the Lambda) is API Gateway service.
-  # Restrict this permission to ONLY this specific API Gateway,
-  # not "any API Gateway in the account" - same scoping pattern
-  # as the CloudFront SourceArn condition on the S3 bucket policy.
-  source_arn = "${aws_apigatewayv2_api.visitor_count_api.execution_arn}/*/*" # The ARN of the API Gateway that is allowed to invoke this Lambda function. The /*/* means "any route and any method" under this API.
+  # Restrict this permission to ONLY the GET /visitorCount route on this API,
+  # not any route or any API Gateway in the account.
+  source_arn = "${aws_apigatewayv2_api.visitor_count_api.execution_arn}/*/GET/visitorCount"
 }
 
 resource "aws_lambda_permission" "allow_apigw_increment_visitor_count" {
-  statement_id  = "AllowAPIGatewayInvokeIncrement"                              # Unique identifier/label for this permission statement/entry. Must be unique per Lambda function.
-  action        = "lambda:InvokeFunction"                                       # The action being allowed: invoking the Lambda function.
-  function_name = aws_lambda_function.increment_visitor_count.function_name     # The Lambda function to which this permission applies.
-  principal     = "apigateway.amazonaws.com"                                    # The principal (who is allowed(trusted) to invoke the Lambda) is API Gateway service.
-  source_arn    = "${aws_apigatewayv2_api.visitor_count_api.execution_arn}/*/*" # The ARN of the API Gateway that is allowed to invoke this Lambda function. The /*/* means "any route and any method" under this API.
+  statement_id  = "AllowAPIGatewayInvokeIncrement"                          # Unique identifier/label for this permission statement/entry. Must be unique per Lambda function.
+  action        = "lambda:InvokeFunction"                                   # The action being allowed: invoking the Lambda function.
+  function_name = aws_lambda_function.increment_visitor_count.function_name # The Lambda function to which this permission applies.
+  principal     = "apigateway.amazonaws.com"                                # The principal (who is allowed(trusted) to invoke the Lambda) is API Gateway service.
+  source_arn    = "${aws_apigatewayv2_api.visitor_count_api.execution_arn}/*/POST/visitorCount/increment"
 }
