@@ -147,6 +147,8 @@ and the approval gate in front of the role.
 | `ReadDnsChangeStatus` | `route53:GetChange` | Route 53 change records |
 | `ManageCloudFrontCertificates` | `acm:*` | ACM certificates in `us-east-1` (the region CloudFront reads certificates from) |
 | `RequestAndListCertificates` | `acm:RequestCertificate`, `acm:ListCertificates` | All resources; these two actions cannot be limited to a specific certificate |
+| `ManageCloudWatchLogGroups` | `logs:CreateLogGroup`, `logs:DeleteLogGroup`, `logs:PutRetentionPolicy`, `logs:DeleteRetentionPolicy`, `logs:TagResource`, `logs:UntagResource`, `logs:ListTagsForResource`, `logs:ListTagsLogGroup` | The three project CloudWatch log groups (two Lambda functions and the API Gateway access log group) |
+| `ManageApiGatewayLogDelivery` | `logs:CreateLogDelivery`, `logs:GetLogDelivery`, `logs:UpdateLogDelivery`, `logs:DeleteLogDelivery`, `logs:ListLogDeliveries`, `logs:PutResourcePolicy`, `logs:DescribeResourcePolicies`, `logs:DescribeLogGroups` | All resources; AWS does not support single-log-group ARN scoping for log delivery, resource policies, or `DescribeLogGroups` |
 
 Deliberately not granted:
 
@@ -179,7 +181,7 @@ around each plan.
 
 | Workflow | Trigger | Role | Changes AWS |
 |---|---|---|---|
-| `terraform-plan-pr.yml` | Pull request touching `infrastructure/` | Plan-only | No |
+| `terraform-plan-pr.yml` | Pull request touching `infrastructure/` or `backend/` | Plan-only | No |
 | `terraform-drift-check.yml` | Daily schedule; manual | Plan-only | No |
 | `backend-deploy.yml` | Push to `main` touching `backend/` or `infrastructure/` | Plan job: plan-only. Apply job: Terraform deploy, after approval | Yes: infrastructure and Lambda code |
 | `frontend-deploy.yml` | Push to `main` touching `frontend/src/` | Frontend deploy | Yes: site files and cache |
