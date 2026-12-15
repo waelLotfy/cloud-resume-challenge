@@ -65,7 +65,7 @@ Configuring S3, CloudFront OAC, ACM (`us-east-1`), Route 53, and the GitHub Acti
 ### 1. Presentation Tier
 
 - **Purpose:** Serves the static resume website over HTTPS at the custom domain.
-- **AWS Services:** Amazon S3 (private static origin), Amazon CloudFront (CDN, OAC, managed caching and security headers), AWS Certificate Manager (`us-east-1`), Amazon Route 53 (DNS records).
+- **AWS Services:** Amazon S3 (private static origin), Amazon CloudFront (CDN, OAC, managed caching, custom CSP security headers policy, custom `404.html` error response), AWS Certificate Manager (`us-east-1`), Amazon Route 53 (DNS records).
 - **Terraform Module:** [`infrastructure/modules/presentation`](../../infrastructure/modules/presentation)
 - **Related Requirements:** [FR1](../requirements/functional-requirements.md#fr1-public-resume-access), [FR2](../requirements/functional-requirements.md#fr2-resume-written-in-html), [FR3](../requirements/functional-requirements.md#fr3-resume-styled-with-css), [FR4](../requirements/functional-requirements.md#fr4-static-website-hosting-on-s3), [FR5](../requirements/functional-requirements.md#fr5-https-for-the-static-website), [FR6](../requirements/functional-requirements.md#fr6-cloudfront-cdn-distribution), [FR7](../requirements/functional-requirements.md#fr7-custom-dns-domain-name), [FR8](../requirements/functional-requirements.md#fr8-domain-pointed-to-cloudfront), [FR9](../requirements/functional-requirements.md#fr9-route-53-as-dns-provider), [FR10](../requirements/functional-requirements.md#fr10-visitor-counter-display), [FR11](../requirements/functional-requirements.md#fr11-visitor-counter-implemented-in-javascript), [NFR1](../requirements/non-functional-requirements.md#nfr1-high-availability)
 
