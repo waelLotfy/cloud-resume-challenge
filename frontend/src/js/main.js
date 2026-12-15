@@ -40,6 +40,12 @@ async function updateVisitorCount() {
         // { visitorCount: <number> }.
         const data = await response.json();
 
+        // Only write to the DOM when the API returns a valid number;
+        // otherwise fall through to the existing fallback.
+        if (typeof data.visitorCount !== "number") {
+            throw new Error("Invalid visitorCount in API response");
+        }
+
         // Show the real count on the page.
         countElement.textContent = data.visitorCount;
 

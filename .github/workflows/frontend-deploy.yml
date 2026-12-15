@@ -84,3 +84,21 @@ jobs:
           done
 
           echo "Live site verified at $SITE_URL"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+
+      - name: Install test dependencies
+        run: python -m pip install -r tests/requirements.txt
+
+      - name: Install Chromium for Playwright
+        run: python -m playwright install --with-deps chromium
+
+      # End-to-end checks against the live site. Each run increments the
+      # live visitor counter, which is expected.
+      - name: Run E2E tests
+        run: python -m pytest tests/e2e -v
