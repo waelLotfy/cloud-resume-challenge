@@ -22,7 +22,7 @@ caught early rather than discovered during a later `terraform apply`.
 
 Workflow: `.github/workflows/terraform-plan-pr.yml`
 
-- Runs on every pull request that modifies `infrastructure/`.
+- Runs on every pull request that modifies `infrastructure/` or `backend/`.
 - Authenticates with the **plan-only IAM role**, which is read-only. Pull
   request code is untrusted, so this workflow never receives credentials
   that can modify resources.
@@ -107,9 +107,12 @@ exists regardless, so the pipeline matches how a team would operate.
 ## What is allowed manually vs. what must go through CI?
 
 - **Terraform-managed resources are never changed in the AWS Console**
-  (S3, CloudFront, DynamoDB, Lambda, API Gateway, IAM roles and policies,
-  certificates, and DNS records). Every change is a Terraform code change,
-  reviewed through a pull request.
+  (S3, CloudFront, DynamoDB, Lambda, API Gateway, CloudWatch log groups, IAM
+  roles and policies, certificates, and DNS records). Every change is a
+  Terraform code change, reviewed through a pull request. The two Lambda
+  CloudWatch log groups were imported into Terraform state via
+  `infrastructure/environments/prod/imports.tf` and are managed alongside the
+  API Gateway access log group with 14-day retention.
 - **Lambda code is deployed only by applying the Terraform configuration.**
   Deploying it any other way, for example by updating the function code
   directly, would change the live code hash behind Terraform's back and
@@ -158,7 +161,7 @@ identical.
 
 ## Implemented from the drift-prevention approach
 
-- `terraform plan` check on every pull request touching `infrastructure/`
+- `terraform plan` check on every pull request touching `infrastructure/` or `backend/`
 - Plan output posted as a pull request comment
 - Daily scheduled `terraform plan` check, independent of pull requests
 - Manual approval through a GitHub Environment before production `apply`

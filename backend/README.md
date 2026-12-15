@@ -1,28 +1,27 @@
 # Backend (Logic Tier)
 
-Lambda function source code backing the API Gateway defined in
-`infrastructure/modules/logic`.
+Python 3.12 AWS Lambda functions backing the HTTP API Gateway defined in `infrastructure/modules/logic`.
 
 ## Structure
 
-```
+```text
 backend/
 ├── functions/
-│   └── get_visitor_count/   # one directory per Lambda function
+│   ├── get_visitor_count/         # GET /visitorCount (read-only: dynamodb:GetItem)
+│   │   ├── __init__.py
+│   │   └── handler.py
+│   └── increment_visitor_count/   # POST /visitorCount/increment (write-only: dynamodb:UpdateItem)
 │       ├── __init__.py
 │       └── handler.py
-├── shared/                  # code shared across functions
+├── shared/
 └── requirements.txt
 ```
 
-## Status
+## Deployment
 
-Placeholder scaffold only — `get_visitor_count` is a naming placeholder
-illustrating the intended per-function layout. Implementation will begin
-once requirements (`docs/requirements/`) and the architecture
-(`docs/architecture/architecture-overview.md`) are finalized.
+Lambda packages are built and deployed exclusively through Terraform (`archive_file` + `aws_lambda_function.source_code_hash`) via `.github/workflows/backend-deploy.yml` (see [`docs/decisions/002-lambda-code-deployed-only-through-terraform.md`](../docs/decisions/002-lambda-code-deployed-only-through-terraform.md)).
 
 ## Testing
 
-Unit tests for backend functions live under
-[`tests/unit`](../tests/unit) and are run with `pytest`.
+- Offline unit tests (mocked DynamoDB, no AWS credentials): [`tests/unit/`](../tests/unit)
+- Live API integration and contract tests: [`tests/integration/`](../tests/integration)

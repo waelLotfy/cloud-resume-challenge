@@ -10,12 +10,14 @@ import re
 import unittest
 
 from scripts.check_traceability import (
+    AC_FILE,
     EXPECTED_COLUMNS,
     FR_FILE,
     MATRIX_FILE,
     NFR_FILE,
     extract_section_ids,
     parse_traceability_matrix,
+    validate_acceptance_criteria,
 )
 
 VALID_STATUSES = {"Not started", "In progress", "Implemented", "Verified"}
@@ -63,6 +65,11 @@ class TestTraceabilityMatrix(unittest.TestCase):
             self.assertIn(row["Status"], VALID_STATUSES, f"Invalid status for {nfr_id}: {row['Status']}")
             self.assertRegex(row["Tracked by (Issue)"], ISSUE_REF_PATTERN, f"Missing issue ref for {nfr_id}")
             self.assertNotIn("TBD", row["Test Reference"], f"Unresolved TBD in Test Reference for {nfr_id}")
+
+    def test_acceptance_criteria_references_valid(self) -> None:
+        """Verify all acceptance criteria references exist or use explicit manual/inspection markers."""
+        errors = validate_acceptance_criteria(AC_FILE)
+        self.assertEqual(errors, [], f"Invalid acceptance criteria references: {errors}")
 
 
 if __name__ == "__main__":
