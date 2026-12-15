@@ -52,11 +52,14 @@ resource "aws_s3_bucket_public_access_block" "resume_site_block" {
   restrict_public_buckets = true
 }
 
-# Encrypt all objects at rest with S3-managed keys (already AWS's default).
+# Encrypt all objects at rest with S3-managed keys and explicitly block SSE-C
+# (matching AWS S3's server-side default so Terraform detects zero drift).
 resource "aws_s3_bucket_server_side_encryption_configuration" "resume_site_encryption" {
   bucket = aws_s3_bucket.resume_site.id
 
   rule {
+    blocked_encryption_types = ["SSE-C"]
+
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
     }
@@ -102,11 +105,46 @@ data "aws_cloudfront_cache_policy" "caching_optimized" {
   name = "Managed-CachingOptimized"
 }
 
-# AWS-managed response headers policy: adds standard browser security headers,
-# such as HSTS, nosniff, frame and referrer settings. It includes no Content
-# Security Policy, so the site's API calls and styles are unaffected.
-data "aws_cloudfront_response_headers_policy" "security_headers" {
-  name = "Managed-SecurityHeadersPolicy"
+# Custom response headers policy: sets standard browser security headers
+# (HSTS, nosniff, DENY framing, Referrer-Policy, XSS-Protection) plus a strict
+# Content-Security-Policy permitting only same-origin assets and fetch() calls
+# to the backend API Gateway endpoint.
+resource "aws_cloudfront_response_headers_policy" "security_headers" {
+  name    = "resume-site-security-headers"
+  comment = "Security headers including Content-Security-Policy for the resume site"
+
+  security_headers_config {
+    content_security_policy {
+      content_security_policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' ${var.api_endpoint}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      override                = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = true
+      override                   = true
+    }
+
+    xss_protection {
+      mode_block = true
+      protection = true
+      override   = true
+    }
+  }
 }
 resource "aws_cloudfront_distribution" "resume_cdn" {
 
@@ -130,10 +168,26 @@ resource "aws_cloudfront_distribution" "resume_cdn" {
 
     viewer_protocol_policy = "redirect-to-https" # Redirect all HTTP requests to HTTPS for security.
 
-    # Use AWS-managed cache and security headers policies, with compression enabled.
+    # Use AWS-managed cache policy and custom security headers (with CSP), with compression enabled.
     cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
-    response_headers_policy_id = data.aws_cloudfront_response_headers_policy.security_headers.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security_headers.id
     compress                   = true
+  }
+
+  # Map S3 403 (missing object with OAC) and 404 to a branded 404.html page
+  # with HTTP 404 status instead of exposing raw S3 XML errors.
+  custom_error_response {
+    error_code            = 403
+    response_code         = 404
+    response_page_path    = "/404.html"
+    error_caching_min_ttl = 60
+  }
+
+  custom_error_response {
+    error_code            = 404
+    response_code         = 404
+    response_page_path    = "/404.html"
+    error_caching_min_ttl = 60
   }
 
 

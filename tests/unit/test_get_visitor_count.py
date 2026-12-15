@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import logging
 import sys
 import types
 from decimal import Decimal
@@ -92,12 +93,14 @@ def test_get_visitor_count_missing_item_defaults_to_zero(
 
 def test_get_visitor_count_dynamodb_error_returns_500(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Verifies AC-FR12-14-2: DynamoDB error returns 500 with a JSON error body."""
+    """Verifies AC-FR12-14-2: DynamoDB error logs via logging and returns 500."""
     handler, mock_table = _load_handler(monkeypatch)
     mock_table.get_item.side_effect = RuntimeError("DynamoDB unavailable")
 
-    response = handler.lambda_handler({}, None)
+    with caplog.at_level(logging.ERROR):
+        response = handler.lambda_handler({}, None)
 
     assert response["statusCode"] == 500
     _assert_common_headers(response["headers"])
@@ -105,3 +108,4 @@ def test_get_visitor_count_dynamodb_error_returns_500(
     assert "error" in body
     assert isinstance(body["error"], str)
     assert "DynamoDB unavailable" not in body["error"]
+    assert "Error getting visitor count" in caplog.text

@@ -23,6 +23,7 @@ module "presentation" {
   tags           = var.tags
   domain_name    = var.domain_name
   hosted_zone_id = var.hosted_zone_id
+  api_endpoint   = module.logic.api_endpoint
 }
 
 module "data" {
