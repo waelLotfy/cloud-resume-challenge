@@ -40,7 +40,7 @@ Key architectural decisions are summarized below and documented in detail under 
 - [ADR-004: Accepted Risks and Trade-Offs](../decisions/004-accepted-risks-and-trade-offs.md)
 
 ### No VPC / Subnets
-All AWS service communication (Lambda to DynamoDB, GitHub Actions to AWS APIs, browser to API Gateway) uses AWS managed service endpoints secured with IAM policies rather than VPC network-boundary isolation. Placing Lambda in private subnets would require a VPC Endpoint or NAT Gateway, adding complexity and cost without improving authorization for this workload.
+All AWS service communication (Lambda to DynamoDB, GitHub Actions to AWS APIs, browser to API Gateway) uses AWS managed service endpoints secured with IAM policies rather than VPC network-boundary isolation. Placing Lambda in private subnets would require a Gateway VPC Endpoint for DynamoDB (free, but added networking configuration) and a paid NAT Gateway for any outbound internet access, adding complexity and potential cost without improving IAM-based authorization for this workload.
 
 ### DynamoDB over RDS
 A visitor counter stores a single keyed counter with atomic increments and requires no relational schema or SQL queries. DynamoDB (`PAY_PER_REQUEST`, deletion protection enabled) scales to zero cost at low traffic, whereas RDS incurs continuous instance cost.
