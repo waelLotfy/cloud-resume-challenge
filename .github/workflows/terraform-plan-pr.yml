@@ -54,7 +54,7 @@ jobs:
 
       - name: Report authentication failure
         if: failure() && steps.auth.outcome == 'failure'
-        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
+        uses: peter-evans/create-or-update-comment@ee1792e7f5fa94c6de14b15cce9615664734c35d # v5.0.1
         with:
           issue-number: ${{ github.event.pull_request.number }}
           body: |
@@ -70,7 +70,7 @@ jobs:
 
       - name: Report init failure
         if: failure() && steps.init.outcome == 'failure'
-        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
+        uses: peter-evans/create-or-update-comment@ee1792e7f5fa94c6de14b15cce9615664734c35d # v5.0.1
         with:
           issue-number: ${{ github.event.pull_request.number }}
           body: |
@@ -144,7 +144,7 @@ jobs:
           PY
 
       - name: Post plan result as PR comment
-        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
+        uses: peter-evans/create-or-update-comment@ee1792e7f5fa94c6de14b15cce9615664734c35d # v5.0.1
         with:
           issue-number: ${{ github.event.pull_request.number }}
           body-path: infrastructure/environments/prod/plan-comment.md
